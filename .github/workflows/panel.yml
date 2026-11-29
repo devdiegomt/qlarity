@@ -28,10 +28,10 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
-          node-version: '20'
+          node-version: '22'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
@@ -102,11 +102,11 @@ jobs:
       # puede probar contra un mock, que es la razón de que esta suite exista.
       # Es el de este mismo commit, así que un cambio que toca los dos lados se
       # prueba entero.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
-          node-version: '20'
+          node-version: '22'
           cache: npm
           cache-dependency-path: |
             package-lock.json
@@ -204,7 +204,7 @@ jobs:
       # que hace falta para diagnosticar.
       - name: Log del backend, completo
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: backend-log-${{ matrix.navegador }}
           path: /tmp/backend.log
@@ -212,7 +212,7 @@ jobs:
 
       - name: Informe
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: playwright-report-${{ matrix.navegador }}
           path: frontend/playwright-report/
