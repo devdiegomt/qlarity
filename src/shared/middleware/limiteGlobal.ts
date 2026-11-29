@@ -51,10 +51,21 @@ export function claveDelLimite(req: Request): string {
   return `ip:${req.ip ?? 'desconocida'}`;
 }
 
-export function crearLimiteGlobal(opciones: { windowMs: number; max: number }): RateLimitRequestHandler {
+/**
+ * `max` es para las peticiones sin sesión (por IP); `maxUsuario`, para cada
+ * usuario con sesión. Eran el mismo número —100 cada 15 minutos— y un panel en
+ * uso lo agota solo: el Tablero abierto consulta cada 30 segundos (30 en 15
+ * minutos), entrar a Inicio son 5 y al Tablero 3. Con el tablero en una tablet
+ * y el celular navegando con la misma cuenta, salía «Demasiadas solicitudes» a
+ * los pocos minutos (diciembre de 2026). Un usuario con sesión es alguien que
+ * entró con su contraseña: merece un cupo de uso normal. El abuso anónimo
+ * —donde están los ataques— sigue con el cupo chico.
+ */
+export function crearLimiteGlobal(opciones: { windowMs: number; max: number; maxUsuario?: number }): RateLimitRequestHandler {
+  const maxUsuario = opciones.maxUsuario ?? opciones.max;
   return rateLimit({
     windowMs: opciones.windowMs,
-    max: opciones.max,
+    max: (req: Request) => (claveDelLimite(req).startsWith('usuario:') ? maxUsuario : opciones.max),
     standardHeaders: true,
     legacyHeaders: false,
     keyGenerator: claveDelLimite,

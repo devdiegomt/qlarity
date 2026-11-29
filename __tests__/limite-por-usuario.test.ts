@@ -76,6 +76,16 @@ describe('límite global por usuario', () => {
     expect(await gastar(app, token('ana'))).toEqual([200, 200, 200]);
   });
 
+  it('con sesión el cupo es más grande que sin sesión', async () => {
+    const app = express();
+    app.use(crearLimiteGlobal({ windowMs: 60_000, max: 2, maxUsuario: 5 }));
+    app.get('/x', (_req, res) => {
+      res.json({ ok: true });
+    });
+    expect(await gastar(app, undefined, 3)).toEqual([200, 200, 429]);
+    expect(await gastar(app, token('carla'), 6)).toEqual([200, 200, 200, 200, 200, 429]);
+  });
+
   it('la clave dice de quién es la cuota', () => {
     const conToken = { headers: { authorization: `Bearer ${token('ana')}` }, ip: '10.0.0.1' };
     const sinToken = { headers: {}, ip: '10.0.0.1' };

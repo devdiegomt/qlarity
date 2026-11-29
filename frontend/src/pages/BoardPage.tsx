@@ -160,12 +160,32 @@ export default function BoardPage() {
       .catch(() => setOperators([]));
   }, []);
 
-  // Refresh data every 30 seconds (real-time-ish for a lavadero)
+  // Se pone al día cada 30 segundos, pero sólo mientras se ve: con la pestaña
+  // en segundo plano no consulta (gastaba el cupo de peticiones del usuario
+  // sin que nadie mirara), y al volver se actualiza en el acto.
   useEffect(() => {
-    fetchData();
-    refreshInterval.current = setInterval(fetchData, 30_000);
-    return () => {
+    const parar = () => {
       if (refreshInterval.current) clearInterval(refreshInterval.current);
+      refreshInterval.current = null;
+    };
+    const arrancar = () => {
+      parar();
+      refreshInterval.current = setInterval(fetchData, 30_000);
+    };
+    const alCambiarVisibilidad = () => {
+      if (document.visibilityState === 'visible') {
+        fetchData();
+        arrancar();
+      } else {
+        parar();
+      }
+    };
+    fetchData();
+    if (document.visibilityState === 'visible') arrancar();
+    document.addEventListener('visibilitychange', alCambiarVisibilidad);
+    return () => {
+      parar();
+      document.removeEventListener('visibilitychange', alCambiarVisibilidad);
     };
   }, [fetchData]);
 
