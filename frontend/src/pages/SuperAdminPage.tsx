@@ -34,7 +34,54 @@ interface TenantListItem {
   todayAppointments: number;
   monthRevenue: number;
   createdAt: string;
+  mensualidad: Mensualidad;
 }
+
+/** La mensualidad en una palabra (resumenMensualidad del backend). */
+interface Mensualidad {
+  estado: 'suspendida' | 'prueba' | 'prueba_vencida' | 'manual' | 'al_dia' | 'por_vencer' | 'en_gracia' | 'vencida';
+  dias: number | null;
+  pagadoHasta: string | null;
+}
+
+interface PagoMensualidad {
+  referencia: string;
+  plan_nombre: string;
+  monto: number; // pesos
+  estado: 'pendiente' | 'aceptado' | 'rechazado' | 'reversado';
+  prueba: boolean;
+  metodo: string | null;
+  motivo: string | null;
+  ref_payco: string | null;
+  cubre_desde: string | null;
+  cubre_hasta: string | null;
+  created_at: string;
+}
+
+const fechaCortaSA = (f: string) =>
+  new Date(`${f.slice(0, 10)}T12:00:00`).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' });
+
+/** Etiqueta para la lista: quién está al día, por vencer, en gracia o vencido. */
+function EtiquetaMensualidad({ m }: { m: Mensualidad }) {
+  const d = m.dias ?? 0;
+  const [texto, variante]: [string, 'default' | 'success' | 'warning' | 'danger'] =
+    m.estado === 'suspendida' ? ['Suspendida', 'danger']
+    : m.estado === 'prueba_vencida' ? ['Prueba vencida', 'danger']
+    : m.estado === 'prueba' ? [`Prueba · ${d} ${d === 1 ? 'día' : 'días'}`, 'warning']
+    : m.estado === 'manual' ? ['Activa (manual)', 'default']
+    : m.estado === 'vencida' ? [`Vencida hace ${-d} días`, 'danger']
+    : m.estado === 'en_gracia' ? [`En gracia · venció hace ${-d} ${d === -1 ? 'día' : 'días'}`, 'warning']
+    : m.estado === 'por_vencer' ? [d === 0 ? 'Vence hoy' : `Vence en ${d} ${d === 1 ? 'día' : 'días'}`, 'warning']
+    : [`Al día hasta ${fechaCortaSA(m.pagadoHasta!)}`, 'success'];
+  return <Badge variant={variante}>{texto}</Badge>;
+}
+
+const ESTADO_PAGO_SA: Record<PagoMensualidad['estado'], { texto: string; variante: 'default' | 'success' | 'warning' | 'danger' }> = {
+  aceptado: { texto: 'Pagado', variante: 'success' },
+  pendiente: { texto: 'En proceso', variante: 'warning' },
+  rechazado: { texto: 'Rechazado', variante: 'danger' },
+  reversado: { texto: 'Reversado', variante: 'danger' },
+};
 
 interface TenantsResponse {
   data: TenantListItem[];
@@ -54,6 +101,17 @@ interface DashboardData {
     newTenantsMonth: number;
   };
   planDistribution: Partial<Record<PlanId, number>>;
+  mensualidades: {
+    cobradoMes: number; // pesos
+    pagosMes: number;
+    porVencer: number;
+    enGracia: number;
+    vencidas: number;
+    ultimosPagos: Array<{
+      lavadero: string; plan: string; monto: number; estado: PagoMensualidad['estado'];
+      prueba: boolean; metodo: string | null; createdAt: string;
+    }>;
+  };
   topTenants: Array<{
     id: string;
     name: string;
@@ -126,6 +184,8 @@ interface TenantDetailData {
   usage: TenantUsage | null;
   users: TenantUser[];
   onboarding: Array<{ step: string; created_at: string }>;
+  pagos: PagoMensualidad[];
+  mensualidad: Mensualidad;
 }
 
 interface Plan {
@@ -278,6 +338,41 @@ function DashboardTab() {
           value={overview.newTenantsMonth}
           icon={TrendingUp}
         />
+      </div>
+
+      {/* Mensualidades de Qlarity (ePayco) */}
+      <div className="bg-white rounded-xl border border-gray-100 p-5 space-y-4">
+        <h2 className="font-semibold text-gray-900">Mensualidades de Qlarity</h2>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <StatCard
+            label="Cobrado este mes"
+            value={formatCOP(data.mensualidades.cobradoMes * 100)}
+            icon={CreditCard}
+            sub={`${data.mensualidades.pagosMes} ${data.mensualidades.pagosMes === 1 ? 'pago' : 'pagos'} con ePayco (sin los de prueba)`}
+          />
+          <StatCard label="Vencen en 3 días o menos" value={data.mensualidades.porVencer} icon={CalendarDays} />
+          <StatCard label="En gracia" value={data.mensualidades.enGracia} icon={CalendarRange} sub="vencidas, aún funcionan" />
+          <StatCard label="Vencidas" value={data.mensualidades.vencidas} icon={X} sub="en sólo lectura" />
+        </div>
+        {data.mensualidades.ultimosPagos.length > 0 && (
+          <div>
+            <h3 className="text-sm font-semibold text-gray-700 mb-2">Últimos pagos</h3>
+            <ul className="divide-y divide-gray-100 border border-gray-100 rounded-lg">
+              {data.mensualidades.ultimosPagos.map((p, i) => (
+                <li key={i} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
+                  <span className="font-medium text-gray-900">{p.lavadero}</span>
+                  <span className="text-gray-500">{p.plan}</span>
+                  <span className="text-gray-900">{formatCOP(p.monto * 100)}</span>
+                  <span className="text-xs text-gray-500 flex-1 min-w-[10rem]">
+                    {formatDateTime(p.createdAt)}{p.metodo ? ` · ${p.metodo}` : ''}
+                  </span>
+                  {p.prueba && <Badge>Prueba</Badge>}
+                  <Badge variant={ESTADO_PAGO_SA[p.estado].variante}>{ESTADO_PAGO_SA[p.estado].texto}</Badge>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
 
       {/* Plan distribution */}
@@ -523,8 +618,6 @@ function TenantsTab() {
       ) : (
         <div className="space-y-2">
           {tenants.map((t) => {
-            const inTrial =
-              t.trialEndsAt && new Date(t.trialEndsAt) > new Date();
             return (
               <div
                 key={t.id}
@@ -542,7 +635,7 @@ function TenantsTab() {
                         {t.plan?.toUpperCase()}
                       </span>
                       {!t.isActive && <Badge variant="danger">Inactivo</Badge>}
-                      {inTrial && <Badge variant="warning">Trial</Badge>}
+                      <EtiquetaMensualidad m={t.mensualidad} />
                       {t.whatsappEnabled && <MessageCircle aria-hidden="true" size={15} strokeWidth={1.6} className="text-green-700" aria-label="WhatsApp activo" />}
                       {t.billingProvider && (
                         <span
@@ -784,6 +877,36 @@ function TenantDetailModal({
             </div>
 
             <Suscripcion tenant={data.tenant} onGuardado={() => { onChanged(); fetchAll(); }} />
+
+            <Section title="Mensualidad (ePayco)">
+              <div className="flex flex-wrap items-center gap-2 mb-3">
+                <EtiquetaMensualidad m={data.mensualidad} />
+                {data.mensualidad.pagadoHasta && (
+                  <span className="text-xs text-gray-500">Pagado hasta {fechaCortaSA(data.mensualidad.pagadoHasta)}</span>
+                )}
+              </div>
+              {data.pagos.length === 0 ? (
+                <p className="text-sm text-gray-500">Todavía no ha intentado pagar desde el panel.</p>
+              ) : (
+                <ul className="divide-y divide-gray-100 border border-gray-100 rounded-lg">
+                  {data.pagos.map((p) => (
+                    <li key={p.referencia} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
+                      <span className="font-medium text-gray-900">{p.plan_nombre}</span>
+                      <span className="text-gray-900">{formatCOP(p.monto * 100)}</span>
+                      <span className="text-xs text-gray-500 flex-1 min-w-[12rem]">
+                        {formatDateTime(p.created_at)}
+                        {p.cubre_desde && p.cubre_hasta ? ` · cubre ${fechaCortaSA(p.cubre_desde)} – ${fechaCortaSA(p.cubre_hasta)}` : ''}
+                        {p.metodo ? ` · ${p.metodo}` : ''}
+                        {p.motivo && p.estado !== 'aceptado' ? ` · ${p.motivo}` : ''}
+                        {p.ref_payco ? ` · ref. ePayco ${p.ref_payco}` : ''}
+                      </span>
+                      {p.prueba && <Badge>Prueba</Badge>}
+                      <Badge variant={ESTADO_PAGO_SA[p.estado].variante}>{ESTADO_PAGO_SA[p.estado].texto}</Badge>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Section>
 
             {/* Datos generales */}
             <Section title="Datos del lavadero">

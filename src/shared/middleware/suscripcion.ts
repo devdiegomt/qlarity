@@ -153,3 +153,43 @@ export async function exigirSuscripcionVigente(
     next(err);
   }
 }
+
+export type EstadoMensualidad =
+  | 'suspendida'
+  | 'prueba'
+  | 'prueba_vencida'
+  | 'manual'
+  | 'al_dia'
+  | 'por_vencer'
+  | 'en_gracia'
+  | 'vencida';
+
+/** Desde cuántos días antes de vencer se cuenta como «por vencer». */
+export const DIAS_POR_VENCER = 3;
+
+/**
+ * La mensualidad de un lavadero en una palabra, para el superadmin: quién está
+ * al día, quién por vencer, quién en gracia y quién vencido. `dias` son los de
+ * prueba que quedan o los que faltan para `pagado_hasta` (negativo: venció).
+ */
+export function resumenMensualidad(
+  t: Pick<FilaSuscripcion, 'subscription_status' | 'trial_ends_at'> &
+    Partial<Pick<FilaSuscripcion, 'pagado_hasta' | 'timezone'>>,
+  ahora: Date = new Date(),
+): { estado: EstadoMensualidad; dias: number | null; pagadoHasta: string | null } {
+  const e = estadoDeSuscripcion(t, ahora);
+  const pagadoHasta = t.pagado_hasta ? aFecha(t.pagado_hasta) : null;
+  if (t.subscription_status === 'suspended') return { estado: 'suspendida', dias: null, pagadoHasta };
+  if (t.subscription_status === 'trial') {
+    return { estado: e.soloLectura ? 'prueba_vencida' : 'prueba', dias: e.diasDePrueba, pagadoHasta };
+  }
+  if (e.diasParaVencer === null) return { estado: 'manual', dias: null, pagadoHasta };
+  const estado: EstadoMensualidad = e.vencida
+    ? 'vencida'
+    : e.enGracia
+      ? 'en_gracia'
+      : e.diasParaVencer <= DIAS_POR_VENCER
+        ? 'por_vencer'
+        : 'al_dia';
+  return { estado, dias: e.diasParaVencer, pagadoHasta };
+}

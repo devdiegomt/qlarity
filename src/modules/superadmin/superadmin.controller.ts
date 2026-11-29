@@ -1,3 +1,4 @@
+import { resumenMensualidad, type EstadoMensualidad } from '../../shared/middleware/suscripcion';
 import type { Request, Response } from 'express';
 import * as db from '../../shared/db';
 import { AppError } from '../../shared/middleware/errorHandler';
@@ -33,11 +34,11 @@ export async function listTenants(req: Request, res: Response): Promise<void> {
   params.push(limitN, offset);
 
   type TenantListRow = TenantRow & {
-    user_count: string; today_appointments: string; month_revenue: string;
+    user_count: string; today_appointments: string; month_revenue: string; pagado_hasta_txt: string | null;
   };
 
   const { rows } = await db.query<TenantListRow>(
-    `SELECT t.*,
+    `SELECT t.*, to_char(t.pagado_hasta, 'YYYY-MM-DD') AS pagado_hasta_txt,
             (SELECT COUNT(*) FROM users u WHERE u.tenant_id = t.id AND u.is_active = true) AS user_count,
             (SELECT COUNT(*) FROM appointments a WHERE a.tenant_id = t.id AND a.scheduled_date = (NOW() AT TIME ZONE t.timezone)::date) AS today_appointments,
             (SELECT COALESCE(SUM(p.amount), 0) FROM payments p WHERE p.tenant_id = t.id AND p.created_at >= DATE_TRUNC('month', NOW())) AS month_revenue
@@ -57,6 +58,7 @@ export async function listTenants(req: Request, res: Response): Promise<void> {
     todayAppointments: parseInt(t.today_appointments, 10),
     monthRevenue:      parseInt(t.month_revenue, 10),
     createdAt:         t.created_at.toISOString(),
+    mensualidad:       resumenMensualidad({ ...t, pagado_hasta: t.pagado_hasta_txt }),
   }));
 
   res.json({ data, pagination: { total: parseInt(countRows[0].count, 10), page: pageN, limit: limitN } });
@@ -75,7 +77,7 @@ export async function getTenantDetail(req: Request, res: Response): Promise<void
   type StatsRow = { customers: string; vehicles: string; total_appointments: string; total_payments: string; total_revenue: string };
   type OnboardRow = { step: string; created_at: Date };
 
-  const [{ rows: users }, { rows: stats }, { rows: onboarding }] = await Promise.all([
+  const [{ rows: users }, { rows: stats }, { rows: onboarding }, { rows: pagos }, { rows: pagado }] = await Promise.all([
     db.query<UserRow>('SELECT id, email, first_name, last_name, role, is_active, last_login_at FROM users WHERE tenant_id = $1 ORDER BY role, first_name', [tenant.id]),
     db.query<StatsRow>(`
       SELECT
@@ -85,6 +87,19 @@ export async function getTenantDetail(req: Request, res: Response): Promise<void
         (SELECT COUNT(*) FROM payments WHERE tenant_id = $1) AS total_payments,
         (SELECT COALESCE(SUM(amount), 0) FROM payments WHERE tenant_id = $1) AS total_revenue`, [tenant.id]),
     db.query<OnboardRow>('SELECT step, created_at FROM onboarding_log WHERE tenant_id = $1 ORDER BY created_at', [tenant.id]),
+    // Los pagos de la mensualidad con ePayco, también los rechazados y de prueba.
+    db.query(
+      `SELECT p.referencia, p.plan, pl.name AS plan_nombre, p.monto, p.estado, p.prueba, p.metodo, p.motivo,
+              p.ref_payco, to_char(p.cubre_desde, 'YYYY-MM-DD') AS cubre_desde,
+              to_char(p.cubre_hasta, 'YYYY-MM-DD') AS cubre_hasta, p.created_at
+         FROM pagos_suscripcion p JOIN plans pl ON pl.id = p.plan
+        WHERE p.tenant_id = $1 ORDER BY p.created_at DESC LIMIT 24`,
+      [tenant.id],
+    ),
+    db.query<{ pagado_hasta: string | null }>(
+      `SELECT to_char(pagado_hasta, 'YYYY-MM-DD') AS pagado_hasta FROM tenants WHERE id = $1`,
+      [tenant.id],
+    ),
   ]);
 
   res.json({
@@ -93,6 +108,8 @@ export async function getTenantDetail(req: Request, res: Response): Promise<void
     users,
     stats: stats[0],
     onboarding,
+    pagos,
+    mensualidad: resumenMensualidad({ ...tenant, pagado_hasta: pagado[0]?.pagado_hasta ?? null }),
   });
 }
 
@@ -198,8 +215,40 @@ export async function dashboard(req: Request, res: Response): Promise<void> {
     db.query<{ plan: PlanId; count: string }>('SELECT plan, COUNT(*) AS count FROM tenants GROUP BY plan'),
   ]);
 
+  // La mensualidad de Qlarity: lo cobrado de verdad este mes y quién está por
+  // vencer, en gracia o vencido (se cuenta con la misma regla que el panel).
+  const [{ rows: cobrado }, { rows: activos }, { rows: ultimos }] = await Promise.all([
+    db.query<{ monto: string; n: string }>(
+      `SELECT COALESCE(SUM(monto), 0) AS monto, COUNT(*) AS n FROM pagos_suscripcion
+        WHERE estado = 'aceptado' AND NOT prueba
+          AND created_at >= DATE_TRUNC('month', NOW() AT TIME ZONE 'America/Bogota') AT TIME ZONE 'America/Bogota'`,
+    ),
+    db.query<{ subscription_status: 'trial' | 'active' | 'suspended'; trial_ends_at: Date | null; pagado_hasta: string | null; timezone: string }>(
+      `SELECT subscription_status, trial_ends_at, to_char(pagado_hasta, 'YYYY-MM-DD') AS pagado_hasta, timezone
+         FROM tenants WHERE is_active = true AND subscription_status = 'active' AND pagado_hasta IS NOT NULL`,
+    ),
+    db.query<{ lavadero: string; plan: string; monto: number; estado: string; prueba: boolean; metodo: string | null; created_at: Date }>(
+      `SELECT t.name AS lavadero, pl.name AS plan, p.monto, p.estado, p.prueba, p.metodo, p.created_at
+         FROM pagos_suscripcion p JOIN tenants t ON t.id = p.tenant_id JOIN plans pl ON pl.id = p.plan
+        WHERE p.estado <> 'pendiente' ORDER BY p.created_at DESC LIMIT 10`,
+    ),
+  ]);
+  const estados = activos.map((t) => resumenMensualidad(t).estado);
+  const contar = (e: EstadoMensualidad) => estados.filter((x) => x === e).length;
+
   const r = rows[0];
   const response: SuperAdminDashboardDto = {
+    mensualidades: {
+      cobradoMes: parseInt(cobrado[0].monto, 10),
+      pagosMes: parseInt(cobrado[0].n, 10),
+      porVencer: contar('por_vencer'),
+      enGracia: contar('en_gracia'),
+      vencidas: contar('vencida'),
+      ultimosPagos: ultimos.map((u) => ({
+        lavadero: u.lavadero, plan: u.plan, monto: u.monto, estado: u.estado, prueba: u.prueba,
+        metodo: u.metodo, createdAt: u.created_at.toISOString(),
+      })),
+    },
     overview: {
       activeTenants:     parseInt(r.active_tenants, 10),
       inactiveTenants:   parseInt(r.inactive_tenants, 10),

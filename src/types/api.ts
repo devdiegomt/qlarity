@@ -207,6 +207,19 @@ export interface SuperAdminDashboardDto {
   overview: SaasOverviewDto;
   planDistribution: Partial<Record<PlanId, number>>;
   topTenants: TopTenantDto[];
+  /** La mensualidad de Qlarity con ePayco (pagos reales, no de prueba). */
+  mensualidades: {
+    /** Pesos cobrados este mes (hora de Colombia). */
+    cobradoMes: number;
+    pagosMes: number;
+    porVencer: number;
+    enGracia: number;
+    vencidas: number;
+    ultimosPagos: Array<{
+      lavadero: string; plan: string; monto: number; estado: string; prueba: boolean;
+      metodo: string | null; createdAt: string;
+    }>;
+  };
 }
 
 export interface TenantListItemDto {
@@ -227,6 +240,8 @@ export interface TenantListItemDto {
   todayAppointments: number;
   monthRevenue: number;    // en centavos
   createdAt: string;
+  /** La mensualidad en una palabra (ver resumenMensualidad). */
+  mensualidad: { estado: string; dias: number | null; pagadoHasta: string | null };
 }
 
 // ─── WhatsApp bridge ──────────────────────────────────────────────────────────
