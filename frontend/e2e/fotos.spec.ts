@@ -11,8 +11,8 @@ import { API, EMAIL, PASSWORD, comprobarBackend, entrar } from './ayudas';
  * decodificar, y la prueba no depende de los tipos de Node (que este tsconfig no
  * incluye).
  */
-async function elegirFoto(page: Page): Promise<void> {
-  await page.getByTestId('entrada-fotos').evaluate(async (entrada: HTMLInputElement) => {
+async function elegirFoto(page: Page, campo = 'entrada-fotos'): Promise<void> {
+  await page.getByTestId(campo).evaluate(async (entrada: HTMLInputElement) => {
     const lienzo = document.createElement('canvas');
     lienzo.width = 64;
     lienzo.height = 48;
@@ -72,4 +72,42 @@ test('se toma una foto al recibir el carro, se ve, y un reclamo la protege', asy
   await page.getByRole('button', { name: 'Cerrar reclamo' }).click();
   await miniaturas.first().click();
   await expect(page.getByRole('dialog', { name: 'Foto ampliada' }).getByRole('button', { name: 'Borrar' })).toBeVisible();
+});
+
+test('la foto del carro: se toma o se elige de las de recepción, y se ve', async ({ page, request }) => {
+  const login = await request.post(`${API}/auth/login`, { data: { email: EMAIL, password: PASSWORD } });
+  const headers = { Authorization: `Bearer ${(await login.json()).accessToken}` };
+  const servicios = (await (await request.get(`${API}/services`, { headers })).json()) as Array<{ id: string; es_adicional?: boolean }>;
+  const placa = `FCV${String(Date.now()).slice(-3)}`;
+  const creado = await request.post(`${API}/appointments/quick`, {
+    headers,
+    data: {
+      autorizaDatos: true, customerPhone: `315${String(Date.now()).slice(-7)}`, customerFirstName: 'Carro',
+      plate: placa, vehicleType: 'sedan', serviceId: servicios.find((s) => !s.es_adicional)!.id,
+    },
+  });
+  expect(creado.status()).toBe(201);
+
+  await entrar(page);
+  await page.goto('/board');
+  await page.locator('div.cursor-pointer', { hasText: placa }).filter({ visible: true }).first().getByText(placa).click();
+  const fotoCarro = page.getByTestId('foto-vehiculo');
+  await expect(fotoCarro).toContainText('Sin foto');
+
+  // Tomarla con la cámara.
+  await elegirFoto(page, 'entrada-foto-vehiculo');
+  const img = fotoCarro.getByRole('img', { name: `Foto del vehículo ${placa}` });
+  await expect(img).toBeVisible();
+  await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
+
+  // O elegir una de recepción: la reemplaza.
+  const antes = await img.getAttribute('src');
+  await elegirFoto(page);
+  await page.getByRole('list', { name: 'Fotos de recepción' }).getByRole('button').first().click();
+  await page.getByRole('dialog', { name: 'Foto ampliada' }).getByRole('button', { name: 'Usar como foto del carro' }).click();
+  await expect(page.getByRole('dialog', { name: 'Foto ampliada' })).toHaveCount(0);
+  await expect.poll(() => img.getAttribute('src')).not.toBe(antes);
+
+  await fotoCarro.getByRole('button', { name: 'Quitar' }).click();
+  await expect(fotoCarro).toContainText('Sin foto');
 });

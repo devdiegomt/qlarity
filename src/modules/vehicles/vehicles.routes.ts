@@ -1,3 +1,5 @@
+import express from 'express';
+import * as foto from './foto';
 import { Router } from 'express';
 import * as ctrl from './vehicles.controller';
 import { authenticate, requireTenant } from '../../shared/middleware/auth';
@@ -13,6 +15,14 @@ router.get('/:id',           validarUuid('id'), asyncHandler(ctrl.getById));
 router.post('/',             validate(schemas.vehicleCreate), asyncHandler(ctrl.create));
 router.patch('/:id',         validarUuid('id'), validate(schemas.vehicleUpdate), asyncHandler(ctrl.update));
 router.delete('/:id',        validarUuid('id'), asyncHandler(ctrl.remove));
+router.get('/:id/foto',      validarUuid('id'), asyncHandler(foto.obtener));
+router.put(
+  '/:id/foto',
+  validarUuid('id'),
+  express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '2mb' }),
+  asyncHandler(foto.subir),
+);
+router.delete('/:id/foto',   validarUuid('id'), asyncHandler(foto.borrar));
 router.get('/:id/history',   validarUuid('id'), asyncHandler(ctrl.getHistory));
 
 export default router;

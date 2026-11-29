@@ -3,6 +3,7 @@ import PistaPrimeraVez from "../components/PistaPrimeraVez";
 import { inicioDeEspera, noHaLlegado } from "../lib/fechas";
 import EtiquetaWeb from "../components/EtiquetaWeb";
 import FotosRecepcion from "../components/FotosRecepcion";
+import FotoVehiculo from "../components/FotoVehiculo";
 import BotonEncuesta from "../components/BotonEncuesta";
 import SellosCliente from "../components/SellosCliente";
 import { useProximas } from "../components/ProximasReservas";
@@ -28,6 +29,7 @@ interface BoardAppointment {
   id: string;
   status: AppointmentStatus;
   plate: string;
+  vehicle_id?: string;
   vehicle_type: VehicleType;
   brand: string | null;
   model: string | null;
@@ -685,9 +687,16 @@ function DetailModal({
             </Section>
           )}
 
+          {data.vehicle_id && (
+            <Section title="El carro">
+              <FotoVehiculo vehicleId={data.vehicle_id} placa={data.plate} />
+            </Section>
+          )}
+
           <Section title="Fotos de recepción">
             <FotosRecepcion
               appointmentId={data.id}
+              vehicleId={data.vehicle_id}
               reclamoAbiertoEn={data.reclamo_abierto_at ?? null}
               reclamoNota={data.reclamo_nota ?? null}
             />

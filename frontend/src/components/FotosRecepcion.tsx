@@ -8,7 +8,8 @@
  * un reclamo abierto.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Camera, ShieldAlert, Trash2 } from 'lucide-react';
+import { Camera, CarFront, ShieldAlert, Trash2 } from 'lucide-react';
+import { ponerFotoVehiculo } from './FotoVehiculo';
 import { api, ApiError } from '../lib/api';
 import { achicarFoto } from '../lib/imagenes';
 import { useAuth } from '../hooks/useAuth';
@@ -24,11 +25,13 @@ interface Foto {
 
 interface Props {
   appointmentId: string;
+  /** Para «Usar como foto del carro». */
+  vehicleId?: string;
   reclamoAbiertoEn: string | null;
   reclamoNota: string | null;
 }
 
-export default function FotosRecepcion({ appointmentId, reclamoAbiertoEn, reclamoNota }: Props) {
+export default function FotosRecepcion({ appointmentId, vehicleId, reclamoAbiertoEn, reclamoNota }: Props) {
   const toast = useToast();
   const { user } = useAuth();
   const esAdmin = user?.role === 'admin' || user?.role === 'super_admin';
@@ -89,6 +92,20 @@ export default function FotosRecepcion({ appointmentId, reclamoAbiertoEn, reclam
       setReclamo({ abierto: Boolean(r.reclamoAbiertoEn), nota: r.reclamoNota ?? '' });
       setEditandoReclamo(false);
       toast.success(abierto ? 'Reclamo abierto: las fotos no se borran' : 'Reclamo cerrado');
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
+
+  // La foto de recepción vence a los 90 días; la del carro no: se copia.
+  const usarComoFotoDelCarro = async (f: Foto) => {
+    if (!vehicleId) return;
+    try {
+      const r = await fetch(f.url);
+      if (!r.ok) throw new Error('No se pudo leer la foto. Inténtalo de nuevo.');
+      await ponerFotoVehiculo(vehicleId, await r.blob());
+      toast.success('Listo: es la foto del carro');
+      setAmpliada(null);
     } catch (e) {
       toast.error((e as Error).message);
     }
@@ -195,6 +212,11 @@ export default function FotosRecepcion({ appointmentId, reclamoAbiertoEn, reclam
               {ampliada.tomadaPor ? ` · ${ampliada.tomadaPor}` : ''}
             </span>
             <span className="flex gap-2">
+              {vehicleId && (
+                <button type="button" onClick={() => void usarComoFotoDelCarro(ampliada)} className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20">
+                  <CarFront size={15} aria-hidden="true" /> Usar como foto del carro
+                </button>
+              )}
               {(esAdmin || ampliada.propia) && !reclamo.abierto && (
                 <button type="button" onClick={() => void borrar(ampliada)} className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20">
                   <Trash2 size={15} aria-hidden="true" /> Borrar
