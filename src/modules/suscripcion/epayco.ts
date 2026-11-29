@@ -13,6 +13,7 @@
  * | `PUBLIC_KEY`       | La que usa el checkout en el navegador                |
  * | `PRIVATE_KEY`      | (API de ePayco; no la usa el checkout)                |
  * | `EPAYCO_PRUEBAS`   | `false` para cobrar de verdad. Cualquier otra cosa, o sin definir: modo prueba |
+ * | `EPAYCO_VERIFICACION_TENANT` | (Temporal) id de UN lavadero que paga `EPAYCO_VERIFICACION_MONTO` (por defecto $1.000) en lugar del plan |
  *
  * Sin `P_CUST_ID_CLIENT`, `P_KEY` y `PUBLIC_KEY`, el pago desde el panel no se
  * ofrece y crear un pago responde 503.
@@ -51,6 +52,23 @@ export const epaycoConfigurado = (): boolean => credenciales() !== null;
 
 /** Modo prueba salvo que se diga lo contrario: cobrar de verdad es lo que se elige. */
 export const epaycoEnPruebas = (): boolean => (process.env.EPAYCO_PRUEBAS ?? '').trim().toLowerCase() !== 'false';
+
+/**
+ * Pago de verificación: comprobar en producción que un pago real aprobado
+ * activa el plan, sin pagar una mensualidad completa (y su comisión).
+ *
+ * Con `EPAYCO_VERIFICACION_TENANT=<id del lavadero>`, ese lavadero —y sólo
+ * ese— paga `EPAYCO_VERIFICACION_MONTO` pesos (por defecto 1.000) por
+ * cualquier plan. El pago sigue todas las reglas: firma, monto (el de
+ * verificación queda guardado en el pago) y un mes de plan. Se quita la
+ * variable al terminar la prueba.
+ */
+export function montoDeVerificacion(tenantId: string | undefined): number | null {
+  const id = (process.env.EPAYCO_VERIFICACION_TENANT ?? '').trim().toLowerCase();
+  if (!id || !tenantId || id !== tenantId.toLowerCase()) return null;
+  const monto = parseInt(process.env.EPAYCO_VERIFICACION_MONTO ?? '', 10);
+  return Number.isFinite(monto) && monto > 0 ? monto : 1000;
+}
 
 export function llavePublica(): string | null {
   return credenciales()?.publica ?? null;

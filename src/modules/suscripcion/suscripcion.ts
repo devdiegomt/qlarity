@@ -55,6 +55,7 @@ import {
   firmaValida,
   idCliente,
   llavePublica,
+  montoDeVerificacion,
   type EstadoPago,
 } from './epayco';
 
@@ -119,7 +120,11 @@ export async function crearCheckout(req: Request) {
   await verificarQueCabe(req.tenantId!, plan);
 
   // price_monthly está en centavos; ePayco cobra en pesos.
-  const monto = Math.round(precioConDescuento(plan.price_monthly, tenant) / 100);
+  const verificacion = montoDeVerificacion(req.tenantId);
+  const monto = verificacion ?? Math.round(precioConDescuento(plan.price_monthly, tenant) / 100);
+  if (verificacion !== null) {
+    logger.warn({ tenantId: req.tenantId, monto }, 'Pago de verificación (EPAYCO_VERIFICACION_TENANT): quitar la variable al terminar');
+  }
   const referencia = nuevaReferencia();
   const prueba = epaycoEnPruebas();
 
@@ -139,7 +144,7 @@ export async function crearCheckout(req: Request) {
       test: prueba,
       datos: {
         name: `Qlarity ${plan.name}`,
-        description: `Mensualidad de Qlarity, plan ${plan.name}`,
+        description: `Mensualidad de Qlarity, plan ${plan.name}${verificacion !== null ? ' (verificación)' : ''}`,
         invoice: referencia,
         currency: 'cop',
         amount: String(monto),
