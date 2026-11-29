@@ -1,3 +1,4 @@
+import { verificarLimite } from '../../shared/middleware/planLimits';
 import { marcarPaso } from '../primeros-pasos/primeros-pasos';
 import type { Request, Response } from 'express';
 import * as db from '../../shared/db';
@@ -88,6 +89,13 @@ export async function update(req: Request, res: Response): Promise<void> {
 // ─── PATCH /api/services/:id/toggle ──────────────────────────────────────────
 
 export async function toggle(req: Request, res: Response): Promise<void> {
+  // Reactivar un servicio cuenta para el límite del plan, igual que crearlo.
+  const { rows: actual } = await db.query<{ is_active: boolean }>(
+    'SELECT is_active FROM services WHERE id = $1 AND tenant_id = $2',
+    [req.params.id, req.tenantId],
+  );
+  if (actual[0] && !actual[0].is_active) await verificarLimite(req.tenantId!, 'services');
+
   const { rows } = await db.query<ServiceRow>(
     `UPDATE services SET is_active = NOT is_active
      WHERE id = $1 AND tenant_id = $2 RETURNING *`,

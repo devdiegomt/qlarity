@@ -332,6 +332,8 @@ la misma puerta que usan las migraciones. Comprobado con un usuario así: el
 ```bash
 # 1. Bajar el artefacto «respaldo-…» de la ejecución que se quiera, en Actions
 # 2. Restaurar
+# (o, más fácil: DESTINO_URL=<URL de la base nueva> scripts/verificar-respaldo.sh <archivo>,
+#  que crea las extensiones y se salta el «CREATE SCHEMA public» que trae el respaldo)
 gpg --decrypt qlarity-AAAA-MM-DD.dump.gpg | pg_restore --no-owner --no-acl -d "<URL de la base nueva>"
 # 3. Recrear el rol de la aplicación y sus permisos, que el respaldo no lleva
 DATABASE_URL="<URL de la base nueva>" DB_APP_PASSWORD="<la de producción>" npm run db:migrate-rls

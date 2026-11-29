@@ -114,6 +114,10 @@ export async function crearCheckout(req: Request) {
   const tenant = rows[0];
   if (!tenant) throw new AppError('Lavadero no encontrado', 404);
 
+  // Pagar un plan más chico de lo que se usa dejaría al lavadero por encima de
+  // sus límites con el plan ya cobrado. Se avisa antes de cobrar.
+  await verificarQueCabe(req.tenantId!, plan);
+
   // price_monthly está en centavos; ePayco cobra en pesos.
   const monto = Math.round(precioConDescuento(plan.price_monthly, tenant) / 100);
   const referencia = nuevaReferencia();
@@ -156,6 +160,33 @@ export async function crearCheckout(req: Request) {
 }
 
 /** Lo que llega de ePayco, por la confirmación o por la consulta. */
+async function verificarQueCabe(
+  tenantId: string,
+  plan: { name: string; max_operators: number | null; max_services: number | null; max_bays: number | null },
+): Promise<void> {
+  const { rows } = await db.query<{ operarios: number; servicios: number; bahias: number }>(
+    `SELECT (SELECT COUNT(*)::int FROM users WHERE tenant_id = $1 AND is_active AND role = 'operator') AS operarios,
+            (SELECT COUNT(*)::int FROM services WHERE tenant_id = $1 AND is_active) AS servicios,
+            (SELECT bays_count FROM tenants WHERE id = $1) AS bahias`,
+    [tenantId],
+  );
+  const u = rows[0];
+  const sobra: string[] = [];
+  if (plan.max_operators !== null && u.operarios > plan.max_operators) {
+    sobra.push(`${u.operarios} operarios activos (permite ${plan.max_operators})`);
+  }
+  if (plan.max_services !== null && u.servicios > plan.max_services) {
+    sobra.push(`${u.servicios} servicios activos (permite ${plan.max_services})`);
+  }
+  if (plan.max_bays !== null && u.bahias > plan.max_bays) sobra.push(`${u.bahias} bahías (permite ${plan.max_bays})`);
+  if (sobra.length > 0) {
+    throw new AppError(
+      `Para pasar al plan ${plan.name} primero ajusta: ${sobra.join(', ')}. Lo cambias en Configuración.`,
+      409,
+    );
+  }
+}
+
 export type DatosEpayco = Record<string, string | undefined>;
 
 export interface Resultado {

@@ -1,6 +1,7 @@
 import * as primerosPasos from '../primeros-pasos/primeros-pasos';
 import { Router } from 'express';
 import * as tenantController from './tenant.controller';
+import { exportar } from './exportar';
 import { authenticate, authorize, requireTenant } from '../../shared/middleware/auth';
 import { asyncHandler } from '../../shared/utils/asyncHandler';
 import { validate, schemas } from '../../shared/middleware/validate';
@@ -15,5 +16,6 @@ router.get('/me/operators', asyncHandler(tenantController.getOperators));
 router.get('/me/primeros-pasos', asyncHandler(primerosPasos.estado));
 router.post('/me/primeros-pasos', authorize('admin'), validate(primerosPasos.esquemaPaso), asyncHandler(primerosPasos.marcar));
 router.get('/me/usage',     asyncHandler(tenantController.getUsage)); // bugfix: faltaba en el original
+router.get('/me/exportar/:tipo', authorize('admin'), asyncHandler(exportar));
 
 export default router;

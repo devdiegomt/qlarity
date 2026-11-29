@@ -65,14 +65,28 @@ export async function getPlans(): Promise<Record<string, PlanRow>> {
 export function planLimit(resource: PlanResource): RequestHandler {
   return async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
     try {
-      const { tenantId } = req;
-      if (!tenantId) return next();
+      if (req.tenantId) await verificarLimite(req.tenantId, resource);
+      next();
+    } catch (err) {
+      if (err instanceof AppError) return next(err);
+      console.error('[PlanLimit] Error verificando límites:', (err as Error).message);
+      next(); // fail-open para errores inesperados
+    }
+  };
+}
 
+/**
+ * Lanza 403 si el plan del lavadero no deja sumar uno más de `resource`.
+ * Lo usa `planLimit` al crear, y también **reactivar** un operario o un
+ * servicio: antes el botón de activar se saltaba el límite, y desactivar y
+ * reactivar dejaba tener más de los que el plan permite.
+ */
+export async function verificarLimite(tenantId: string, resource: PlanResource): Promise<void> {
       const { rows: tenantRows } = await db.query<{ plan: string; bays_count: number }>(
         'SELECT plan, bays_count FROM tenants WHERE id = $1',
         [tenantId],
       );
-      if (tenantRows.length === 0) return next();
+      if (tenantRows.length === 0) return;
 
       const tenant = tenantRows[0];
       const plans = await getPlans();
@@ -80,7 +94,7 @@ export function planLimit(resource: PlanResource): RequestHandler {
 
       if (!plan) {
         console.warn(`[PlanLimit] Plan "${tenant.plan}" no encontrado para tenant ${tenantId}`);
-        return next(); // fail-open
+        return; // fail-open
       }
 
       switch (resource) {
@@ -170,14 +184,6 @@ export function planLimit(resource: PlanResource): RequestHandler {
         default:
           break;
       }
-
-      next();
-    } catch (err) {
-      if (err instanceof AppError) return next(err);
-      console.error('[PlanLimit] Error verificando límites:', (err as Error).message);
-      next(); // fail-open para errores inesperados
-    }
-  };
 }
 
 /**
@@ -229,6 +235,7 @@ export async function getTenantUsage(tenantId: string): Promise<TenantUsageDto |
     operators: string;
     appointments_month: string;
     services: string;
+    bays: number;
   }>(
     `SELECT
        (SELECT COUNT(*) FROM users WHERE tenant_id = $1 AND is_active = true AND role = 'operator') AS operators,
@@ -237,7 +244,8 @@ export async function getTenantUsage(tenantId: string): Promise<TenantUsageDto |
           AND scheduled_date >= $2::date
           AND scheduled_date < ($2::date + INTERVAL '1 month')
           AND status != 'cancelled') AS appointments_month,
-       (SELECT COUNT(*) FROM services WHERE tenant_id = $1 AND is_active = true) AS services`,
+       (SELECT COUNT(*) FROM services WHERE tenant_id = $1 AND is_active = true) AS services,
+       (SELECT bays_count FROM tenants WHERE id = $1) AS bays`,
     [tenantId, currentMonth],
   );
 
@@ -278,6 +286,8 @@ export async function getTenantUsage(tenantId: string): Promise<TenantUsageDto |
         name: p.name,
         priceMonthly: p.price_monthly,
         maxOperators: p.max_operators,
+        maxBays: p.max_bays,
+        maxServices: p.max_services,
         whatsapp: p.whatsapp_enabled,
         billing: p.billing_enabled,
         reports: p.reports_enabled,
@@ -286,6 +296,7 @@ export async function getTenantUsage(tenantId: string): Promise<TenantUsageDto |
       operators:    toMetric(parseInt(usage.operators, 10),           plan.max_operators),
       appointments: toMetric(parseInt(usage.appointments_month, 10),  plan.max_appointments_month),
       services:     toMetric(parseInt(usage.services, 10),            plan.max_services),
+      bays:         toMetric(Number(usage.bays),                      plan.max_bays),
     },
     features: {
       whatsapp: plan.whatsapp_enabled,

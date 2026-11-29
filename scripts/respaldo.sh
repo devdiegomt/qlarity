@@ -6,6 +6,7 @@
 # Deja en la carpeta:
 #   qlarity-AAAA-MM-DD.dump.gpg   el respaldo (formato custom de pg_dump), cifrado
 #   qlarity-AAAA-MM-DD.filas      cuántas filas tenía cada tabla al respaldar
+#   qlarity-AAAA-MM-DD.extensiones uuid-ossp y pgcrypto, y en qué esquema estaban
 #
 # ## Por qué cifrado
 #
@@ -43,7 +44,11 @@ else
   pg_dump_cmd=(docker run --rm -i -e PGOPTIONS --network host "postgres:$mayor-alpine" pg_dump)
 fi
 
-opciones=(--format=custom --no-owner --no-acl)
+# Sólo el esquema public: ahí están todos los datos de Qlarity. El resto de una
+# base de Supabase (auth, storage, vault…) es de Supabase, trae extensiones que
+# un PostgreSQL común no tiene (supabase_vault) y hacía fallar la restauración
+# de prueba. Así falló el respaldo nocturno hasta noviembre de 2026.
+opciones=(--format=custom --no-owner --no-acl --schema=public)
 salta_rls="$(psql "$DATABASE_URL" -tAc "SELECT rolbypassrls OR rolsuper FROM pg_roles WHERE rolname = current_user")"
 if [ "$salta_rls" != "t" ]; then
   echo "El usuario no salta RLS: respaldo con app.bypass_rls = on"
@@ -60,6 +65,13 @@ psql "$DATABASE_URL" -tA -F' ' -c "
     FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
    WHERE n.nspname = 'public' AND c.relkind = 'r'
    ORDER BY c.relname" > "$base.filas"
+
+# Las tablas generan sus id con uuid_generate_v4() (uuid-ossp). En Supabase las
+# extensiones viven en el esquema `extensions`, que no va en el respaldo: para
+# restaurar hay que crearlas antes en el mismo esquema (verificar-respaldo.sh).
+psql "$DATABASE_URL" -tA -F' ' -c "
+  SELECT e.extname, n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace
+   WHERE e.extname IN ('uuid-ossp', 'pgcrypto') ORDER BY 1" > "$base.extensiones"
 
 "${pg_dump_cmd[@]}" "${opciones[@]}" "$DATABASE_URL" \
   | gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase "$RESPALDO_CLAVE" -o "$base.dump.gpg"

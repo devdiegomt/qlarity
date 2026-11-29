@@ -20,6 +20,8 @@ export interface PlanOfrecido {
   name: string;
   priceMonthly: number;
   maxOperators: number | null;
+  maxBays: number | null;
+  maxServices: number | null;
   whatsapp: boolean;
   billing: boolean;
   reports: boolean;
@@ -43,7 +45,7 @@ export interface Suscripcion {
     payments: { enabled: boolean; test: boolean };
   };
   availablePlans: PlanOfrecido[];
-  usage: { operators: Metrica; appointments: Metrica; services: Metrica };
+  usage: { operators: Metrica; appointments: Metrica; services: Metrica; bays: Metrica };
   features: { whatsapp: boolean; billing: boolean; reports: boolean };
 }
 

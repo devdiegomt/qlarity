@@ -112,6 +112,8 @@ export interface TenantUsageDto {
     name: string;
     priceMonthly: number;
     maxOperators: number | null;
+    maxBays: number | null;
+    maxServices: number | null;
     whatsapp: boolean;
     billing: boolean;
     reports: boolean;
@@ -120,6 +122,7 @@ export interface TenantUsageDto {
     appointments: UsageMetric;
     operators: UsageMetric;
     services: UsageMetric;
+    bays: UsageMetric;
   };
   features: {
     whatsapp: boolean;
