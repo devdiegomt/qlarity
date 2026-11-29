@@ -62,7 +62,9 @@ export function claveDelLimite(req: Request): string {
  * —donde están los ataques— sigue con el cupo chico.
  */
 export function crearLimiteGlobal(opciones: { windowMs: number; max: number; maxUsuario?: number }): RateLimitRequestHandler {
-  const maxUsuario = opciones.maxUsuario ?? opciones.max;
+  // Con sesión nunca menos que sin sesión: si alguien sube RATE_LIMIT_MAX (las
+  // pruebas lo ponen en 100000), el cupo de los usuarios no puede quedar abajo.
+  const maxUsuario = Math.max(opciones.maxUsuario ?? opciones.max, opciones.max);
   return rateLimit({
     windowMs: opciones.windowMs,
     max: (req: Request) => (claveDelLimite(req).startsWith('usuario:') ? maxUsuario : opciones.max),
