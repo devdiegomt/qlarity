@@ -81,8 +81,9 @@ export function claveDelLimitePublico(req: Request): string {
  * Límite de las rutas públicas (aviso de privacidad y página de reservas),
  * **aparte del global**.
  *
- * Mientras `req.ip` sea la del balanceador (brecha #7), la cuota anónima la
- * comparte todo internet. Con las páginas públicas en el mismo balde, cien
+ * Cuando `req.ip` era la del balanceador (brecha #7, cerrada a medias en
+ * diciembre de 2026: ver shared/http/ipCliente.ts), la cuota anónima la
+ * compartía todo internet. Con las páginas públicas en el mismo balde, cien
  * peticiones a una página de reservas —un bot, o alguien recargando a
  * propósito— dejaban **sin poder iniciar sesión a todos los lavaderos**. Se
  * comprobó contra el servidor: 100 GET a la página y el login siguiente dio 429.

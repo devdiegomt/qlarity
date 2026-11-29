@@ -11,7 +11,7 @@ interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
   login(email: string, password: string): Promise<AuthUser>;
-  signup(payload: Record<string, unknown>): Promise<{ user: AuthUser; tenant: unknown }>;
+  signup(payload: Record<string, unknown>): Promise<{ user: AuthUser; tenant: unknown; pruebaUsada: boolean }>;
   logout(): Promise<void>;
   isAuthenticated: boolean;
   isAdmin: boolean;
@@ -77,14 +77,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signup = useCallback(async (payload: Record<string, unknown>) => {
-    const data = await api<{ accessToken: string; user: AuthUser; tenant: unknown }>(
+    const data = await api<{ accessToken: string; user: AuthUser; tenant: unknown; pruebaUsada?: boolean }>(
       '/onboarding/register', { method: 'POST', body: payload },
     );
     setAccessToken(data.accessToken);
     const fullUser = await api<AuthUser>('/auth/me');
     setUser(fullUser);
     setStoredUser(fullUser);
-    return { user: fullUser, tenant: data.tenant };
+    return { user: fullUser, tenant: data.tenant, pruebaUsada: Boolean(data.pruebaUsada) };
   }, []);
 
   const logout = useCallback(async () => {

@@ -953,7 +953,7 @@ Ordenadas por relación entre riesgo y esfuerzo.
 | # | Brecha | Riesgo | Esfuerzo |
 |---|---|---|---|
 | 6 | **Clientes sin autorización que no han vuelto** — a los que vuelven ya se les pide (§5) | Pasivo decreciente | Bajo (decisión del responsable) |
-| 7 | **`req.ip` es la del balanceador en producción.** Sin `trust proxy`, todo lo que usa la IP ve la misma para todos: el límite del login (`email\|IP`) queda en la práctica **por email**, así que cinco intentos fallidos desde cualquier lado bloquean 15 minutos a esa cuenta; y la auditoría registra una IP que no es la de nadie | Medio: dejar a alguien sin poder entrar no requiere saber nada | Bajo, una vez se sepa cuántos saltos hay delante (Render, o Render detrás de Vercel) |
+| 7 | **Desde el panel, `req.ip` es la de Vercel.** Cerrada a medias (diciembre de 2026, `shared/http/ipCliente.ts`): se confía en la red interna de Render y en los rangos de Cloudflare, así que quien llega directo a Render —un script contra la API, ePayco— tiene su IP real y no la puede inventar. Quien llega por el panel pasa por Vercel, cuya dirección de salida no es fija: el límite del login para esas peticiones es por `email + IP de Vercel`. Cerrarla del todo pide un middleware en Vercel que firme la IP del visitante con un secreto compartido | Bajo: bloquear una cuenta exige ir por el panel y compartir salida de Vercel con la víctima | Medio (middleware de Vercel + secreto en los dos lados) |
 
 **Brecha #7: por qué no se cerró junto con el límite global.** `trust proxy`
 pide decir cuántos proxies hay delante, y equivocarse para arriba deja a

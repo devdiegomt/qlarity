@@ -59,6 +59,7 @@ const DEFAULT_SERVICES: ServiceDraft[] = [
 
 export default function SignupPage() {
   const navigate = useNavigate();
+  const [pruebaUsada, setPruebaUsada] = useState(false);
   const { signup } = useAuth();
   const [step, setStep]             = useState<Step>(1);
   const [error, setError]           = useState('');
@@ -110,7 +111,7 @@ export default function SignupPage() {
     setSubmitting(true);
 
     try {
-      await signup({
+      const r = await signup({
         businessName: business.businessName.trim(),
         nit:          business.nit.trim() || null,
         ownerName:    business.ownerName.trim() || null,
@@ -127,6 +128,7 @@ export default function SignupPage() {
         adminLastName:  admin.adminLastName.trim() || null,
         aceptaPolitica: admin.aceptaPolitica,
       });
+      setPruebaUsada(r.pruebaUsada);
       setStep(3);
     } catch (e) {
       if (e instanceof ApiError) {
@@ -168,7 +170,8 @@ export default function SignupPage() {
 
       await api('/onboarding/services', { method: 'POST', body });
       await api('/onboarding/complete',  { method: 'POST' });
-      navigate('/');
+      // Sin prueba (el número ya la usó): directo a elegir plan.
+      navigate(pruebaUsada ? '/settings?tab=plan' : '/');
     } catch (e) {
       setError((e as Error).message || 'No se pudo guardar la configuración');
     } finally {
@@ -231,6 +234,12 @@ export default function SignupPage() {
             />
           )}
 
+          {step === 3 && pruebaUsada && (
+            <div role="status" className="mb-4 rounded-lg border border-brand-300 bg-brand-50 px-4 py-3 text-sm text-brand-900">
+              Este número de celular ya usó la prueba gratis en otra cuenta, así que esta empieza sin prueba. Termina de
+              configurarla y elige un plan para empezar a registrar turnos.
+            </div>
+          )}
           {step === 3 && (
             <ServicesStep
               services={services}
@@ -393,7 +402,8 @@ function AdminStep({ value, onChange, onBack, onSubmit, submitting }: AdminStepP
       </CasillaAutorizacion>
 
       <div className="bg-gray-50 border border-gray-200 rounded-lg p-3 text-xs text-gray-700">
-        Empiezas con <strong>14 días de prueba</strong> con todo lo de Estudio Pro, sin tarjeta de crédito.
+        Empiezas con <strong>14 días de prueba</strong> con todo lo de Estudio Pro, sin tarjeta de crédito. Una prueba
+        por número de celular.
         Al terminar eliges tu plan; no se borra nada.
       </div>
 

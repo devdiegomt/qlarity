@@ -34,8 +34,12 @@ import { errorHandler } from './shared/middleware/errorHandler';
 import { initCronJobs } from './shared/db/cron';
 import { verificarRls } from './shared/db/rls';
 import { diagnosticoProxy } from './shared/middleware/diagnosticoProxy';
+import { confiarEnProxy } from './shared/http/ipCliente';
 
 const app: Express = express();
+// La IP real del visitante detrás de Cloudflare y Render (brecha #7): ver
+// shared/http/ipCliente.ts. Antes req.ip era la del balanceador para todos.
+app.set('trust proxy', confiarEnProxy);
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
 // ---------------------------------------------------------------------------
