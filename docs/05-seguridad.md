@@ -827,6 +827,40 @@ La DIAN exige conservar las facturas por **5 años**. Hoy se guarda el ID de la
 factura en Alegra, no el documento. Si la cuenta de Alegra se cerrara, la
 trazabilidad se perdería. Vale evaluar si conviene guardar una copia.
 
+### Producción con `carwash_app`
+
+Hasta diciembre de 2026 producción se conectaba a Supabase como `postgres`, que
+se salta RLS: el aislamiento dependía sólo de que cada consulta llevara
+`tenant_id`. Así se escapó el historial de pagos de #85 (arreglado en #86).
+Con `carwash_app` el motor vuelve a ser la segunda barrera.
+
+1. Copiar el `DATABASE_URL` actual de Render a un lugar seguro (para volver atrás).
+2. Comprobar que sea el **Session pooler** (`…pooler.supabase.com:5432`). Con el
+   *Transaction pooler* (`:6543`) el contexto del lavadero, que se fija por
+   conexión, no sobrevive entre consultas y con RLS activo el panel se vería vacío.
+3. Supabase → SQL Editor: correr `scripts/rls-supabase.sql` (lo mismo que
+   `db:migrate-rls`; se puede repetir). Debe terminar con `carwash_app | f | f | t`
+   y ninguna tabla en `sin_politica`.
+4. Ponerle contraseña (larga, sólo letras y números para no tener que escaparla en
+   la URL): `ALTER ROLE carwash_app WITH LOGIN PASSWORD '…';`. No guardar esa
+   consulta en el editor.
+5. En Render, `DATABASE_URL` = la misma URL cambiando el usuario
+   `postgres.<ref>` por `carwash_app.<ref>` y la contraseña. Guardar y desplegar.
+6. En los logs de Render debe salir *«Row Level Security activo»* con
+   `rol: carwash_app`. Entrar al panel y probar tablero, un turno y la página de
+   reservas.
+
+**Volver atrás:** poner el `DATABASE_URL` anterior en Render y desplegar.
+
+El respaldo (`RESPALDO_DATABASE_URL`) **sigue con `postgres`**: necesita leer
+todos los lavaderos. Las migraciones y el SQL del editor también corren como
+`postgres`; `scripts/rls-supabase.sql` deja los permisos por omisión para que
+las tablas nuevas también le sirvan a `carwash_app`.
+
+Validado: una base con todas las migraciones menos la de RLS, preparada sólo con
+ese SQL, queda con las mismas 27 políticas que deja `db:migrate-rls`, y la suite
+completa pasa conectada como `carwash_app`.
+
 ### Pagos de la mensualidad (ePayco)
 
 Qlarity no ve ni guarda datos de tarjetas: el cobro pasa en el checkout de
