@@ -33,6 +33,7 @@ import { auditarAcciones } from './shared/middleware/auditoria';
 import { errorHandler } from './shared/middleware/errorHandler';
 import { initCronJobs } from './shared/db/cron';
 import { verificarRls } from './shared/db/rls';
+import { diagnosticoProxy } from './shared/middleware/diagnosticoProxy';
 
 const app: Express = express();
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
@@ -51,6 +52,8 @@ app.use(
   }),
 );
 app.use(express.json({ limit: '1mb' }));
+// Temporal, apagado salvo DIAGNOSTICO_PROXY=1: ver diagnosticoProxy.ts (brecha #7).
+app.use(diagnosticoProxy);
 app.use(httpLogger());
 
 // Rate limiting global: por usuario si hay sesión, por IP si no. Por qué no
