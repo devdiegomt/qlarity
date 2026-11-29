@@ -45,6 +45,9 @@ app.use(
   cors({
     origin: process.env.CORS_ORIGIN ?? 'http://localhost:5173',
     credentials: true,
+    // El nombre del archivo de las exportaciones: sin esto, desde otro origen
+    // el navegador no deja leerlo y la descarga sale como «qlarity.csv».
+    exposedHeaders: ['Content-Disposition'],
   }),
 );
 app.use(express.json({ limit: '1mb' }));

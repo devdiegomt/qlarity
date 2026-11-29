@@ -19,8 +19,27 @@ archivo="${1:?Uso: scripts/verificar-respaldo.sh <archivo.dump.gpg>}"
 : "${RESPALDO_CLAVE:?Falta RESPALDO_CLAVE}"
 filas_esperadas="${archivo%.dump.gpg}.filas"
 
-gpg --batch --quiet --decrypt --passphrase "$RESPALDO_CLAVE" "$archivo" \
-  | pg_restore --no-owner --no-acl --exit-on-error -d "$DESTINO_URL"
+extensiones="${archivo%.dump.gpg}.extensiones"
+temporal="$(mktemp -d)"
+trap 'rm -rf "$temporal"' EXIT
+
+# Las extensiones, en el esquema donde estaban (en Supabase, `extensions`):
+# las columnas las llaman con ese esquema, p. ej. extensions.uuid_generate_v4().
+if [ -f "$extensiones" ]; then
+  while read -r ext esquema; do
+    [ -n "$ext" ] || continue
+    psql "$DESTINO_URL" -q -v ON_ERROR_STOP=1 \
+      -c "CREATE SCHEMA IF NOT EXISTS \"$esquema\"" \
+      -c "CREATE EXTENSION IF NOT EXISTS \"$ext\" WITH SCHEMA \"$esquema\""
+  done < "$extensiones"
+fi
+
+gpg --batch --quiet --decrypt --passphrase "$RESPALDO_CLAVE" "$archivo" > "$temporal/respaldo.dump"
+# Con --schema=public el respaldo trae «CREATE SCHEMA public», que choca con el
+# public que ya tiene cualquier base nueva. Se restaura todo lo demás.
+pg_restore -l "$temporal/respaldo.dump" \
+  | grep -vE '^[0-9]+; [0-9]+ [0-9]+ (SCHEMA - public|COMMENT - SCHEMA public) ' > "$temporal/lista"
+pg_restore --no-owner --no-acl --exit-on-error -L "$temporal/lista" -d "$DESTINO_URL" "$temporal/respaldo.dump"
 
 # El destino es una base de prueba sin políticas activas para este usuario
 # (superusuario en el CI), así que cuenta todo.

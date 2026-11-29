@@ -340,3 +340,36 @@ export async function api<T = unknown>(path: string, options: ApiOptions = {}): 
 
   return data;
 }
+
+/**
+ * Baja un archivo de la API (p. ej. la exportación CSV) y lo guarda en el
+ * equipo. Mismo manejo de sesión que `api`: si el access token venció, renueva
+ * una vez y reintenta.
+ */
+export async function descargar(path: string, nombrePorDefecto = 'qlarity.csv'): Promise<void> {
+  const pedir = () =>
+    fetch(`${API_URL}${path}`, {
+      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+      credentials: 'include',
+    });
+  let res = await pedir();
+  if (res.status === 401 && (await renovar())) res = await pedir();
+  if (!res.ok) {
+    let mensaje = `No se pudo descargar (error ${res.status}).`;
+    try {
+      mensaje = ((await res.json()) as { error?: string }).error ?? mensaje;
+    } catch {
+      // No era JSON: queda el mensaje genérico.
+    }
+    throw new ApiError(mensaje, res.status);
+  }
+  const nombre = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? nombrePorDefecto;
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = nombre;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}

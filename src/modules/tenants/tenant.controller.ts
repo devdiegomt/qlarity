@@ -1,3 +1,4 @@
+import { getPlans } from '../../shared/middleware/planLimits';
 import { marcarPaso } from '../primeros-pasos/primeros-pasos';
 import { ventasTiquetera } from '../fidelizacion/tiquetera';
 import type { Request, Response } from 'express';
@@ -58,6 +59,23 @@ export async function updateCurrent(req: Request, res: Response): Promise<void> 
   }
 
   if (updates.length === 0) throw new AppError('No hay campos para actualizar', 400);
+
+  // Las bahías son un límite del plan (Estudio: 4). Bajarlas o dejarlas igual
+  // siempre se puede; subirlas por encima del plan, no.
+  if (body.bays_count !== undefined) {
+    const { rows: t } = await db.query<{ plan: string; bays_count: number }>(
+      'SELECT plan, bays_count FROM tenants WHERE id = $1',
+      [req.tenantId],
+    );
+    const plan = t[0] ? (await getPlans())[t[0].plan] : undefined;
+    const pedidas = Number(body.bays_count);
+    if (plan && plan.max_bays !== null && pedidas > plan.max_bays && pedidas > t[0].bays_count) {
+      throw new AppError(
+        `Tu plan "${plan.name}" permite máximo ${plan.max_bays} bahías. Para tener más, cambia de plan en Configuración → Plan.`,
+        403,
+      );
+    }
+  }
 
   values.push(req.tenantId);
 

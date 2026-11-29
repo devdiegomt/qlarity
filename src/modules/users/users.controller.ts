@@ -1,3 +1,4 @@
+import { verificarLimite } from '../../shared/middleware/planLimits';
 import bcrypt from 'bcryptjs';
 import type { Request, Response } from 'express';
 import * as db from '../../shared/db';
@@ -94,6 +95,15 @@ export async function update(req: Request, res: Response): Promise<void> {
 export async function toggle(req: Request, res: Response): Promise<void> {
   if (req.params.id === req.user!.id) {
     throw new AppError('No puedes desactivar tu propia cuenta', 400);
+  }
+
+  // Reactivar un operario cuenta para el límite del plan, igual que crearlo.
+  const { rows: actual } = await db.query<Pick<UserRow, 'is_active' | 'role'>>(
+    'SELECT is_active, role FROM users WHERE id = $1 AND tenant_id = $2',
+    [req.params.id, req.tenantId],
+  );
+  if (actual[0] && !actual[0].is_active && actual[0].role === 'operator') {
+    await verificarLimite(req.tenantId!, 'operators');
   }
 
   const { rows } = await db.query<Pick<UserRow, 'id' | 'first_name' | 'is_active'>>(

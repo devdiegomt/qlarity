@@ -121,6 +121,9 @@ Nomenclatura: `RF-<módulo>-<n>`.
 | RF-MT-6 | Desactivar un lavadero le corta el acceso: ni entra ni renueva la sesión que tuviera abierta | `toggleTenant`, y la comprobación en `login` y `refresh` |
 | RF-MT-4 | Un lavadero se registra por sí mismo | `/api/onboarding/*` |
 | RF-MT-5 | Un lavadero nuevo prueba 14 días con todo; al vencer, ve todo pero no registra cambios hasta elegir plan | `suscripcion.ts`, `planes-y-prueba.test.ts`. El registro lo prometía desde antes y nada lo aplicaba: arrancaba en el plan Gratis |
+| RF-MT-9 | **Los límites del plan se cumplen en todas las puertas:** operarios y servicios al crear **y al reactivar**; bahías al cambiarlas en Configuración (bajar siempre se puede); y no se cobra un plan más chico de lo que el lavadero usa (avisa qué ajustar) | `planLimits.verificarLimite`, `tenant.controller`, `suscripcion.ts`, `lo-vendido.test.ts` |
+| RF-MT-10 | **Precio fundador automático:** los primeros `FUNDADORES_CUPOS` (20) lavaderos que se registran pagan `FUNDADORES_DESCUENTO` (30 %) menos el primer año. Los cupos se cuentan por el registro (`onboarding_log`), no por los descuentos puestos a mano | `onboarding.controller.ts`, `lo-vendido.test.ts` |
+| RF-MT-11 | **Tus datos:** el administrador descarga clientes, vehículos, turnos, pagos y servicios en CSV para Excel (`;`, BOM, montos en pesos, sin fórmulas), también con la cuenta vencida | `tenants/exportar.ts`, `lo-vendido.test.ts`, `e2e/plan.spec.ts` |
 | RF-MT-6 | El lavadero ve su plan, su consumo y los planes que se ofrecen | Configuración → Plan. El cambio de plan y el precio fundador los carga el superadmin hasta que haya cobro con tarjeta |
 | RF-MT-5 | Toda acción del personal que cambia algo queda registrada con quién, qué y cuándo | `action_log`, `GET /api/audit` |
 

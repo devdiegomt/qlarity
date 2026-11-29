@@ -93,6 +93,29 @@ export async function register(req: Request, res: Response): Promise<void> {
       [tenant.id, JSON.stringify({ version: VERSION_POLITICA_QLARITY, aceptadaEn: new Date().toISOString() })],
     );
 
+    // Precio fundador (página de Qlarity): los primeros FUNDADORES_CUPOS
+    // lavaderos pagan FUNDADORES_DESCUENTO % menos el primer año. Antes la
+    // página lo prometía y sólo se aplicaba si el superadmin se acordaba.
+    // Los cupos se cuentan por este paso del registro, no por el descuento:
+    // así uno puesto a mano desde el superadmin no gasta un cupo.
+    if (config.FUNDADORES_CUPOS > 0) {
+      const { rows: fundadores } = await client.query<{ n: number }>(
+        `SELECT COUNT(*)::int AS n FROM onboarding_log WHERE step = 'precio_fundador'`,
+      );
+      if (fundadores[0].n < config.FUNDADORES_CUPOS) {
+        await client.query(
+          `UPDATE tenants SET discount_pct = $2,
+                  discount_until = ((NOW() AT TIME ZONE timezone)::date + INTERVAL '1 year' - INTERVAL '1 day')::date
+            WHERE id = $1`,
+          [tenant.id, config.FUNDADORES_DESCUENTO],
+        );
+        await client.query(
+          `INSERT INTO onboarding_log (tenant_id, step, metadata) VALUES ($1, 'precio_fundador', $2)`,
+          [tenant.id, JSON.stringify({ descuento: config.FUNDADORES_DESCUENTO, cupo: fundadores[0].n + 1 })],
+        );
+      }
+    }
+
     await client.query('COMMIT');
 
     // Auto-login: generar tokens para el nuevo admin

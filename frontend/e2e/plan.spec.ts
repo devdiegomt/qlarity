@@ -32,3 +32,12 @@ test('la pestaña va en la dirección, para poder enlazarla', async ({ page }) =
   await page.getByRole('button', { name: /plan/i }).click();
   await expect(page).toHaveURL(/tab=plan/);
 });
+
+test('el administrador descarga sus datos en CSV', async ({ page }) => {
+  await entrar(page);
+  await page.goto('/settings?tab=plan');
+  const seccion = page.locator('section', { has: page.getByRole('heading', { name: 'Tus datos' }) });
+  await expect(seccion).toBeVisible();
+  const [archivo] = await Promise.all([page.waitForEvent('download'), seccion.getByRole('button', { name: 'Clientes' }).click()]);
+  expect(archivo.suggestedFilename()).toMatch(/^qlarity-.*-clientes-\d{4}-\d{2}-\d{2}\.csv$/);
+});

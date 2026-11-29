@@ -1,11 +1,11 @@
 import PaquetesTiquetera from '../components/PaquetesTiquetera';
 import { useState, useEffect, useCallback, type HTMLInputTypeAttribute, type ReactNode } from 'react';
-import { Check, Copy, ExternalLink, Gem, Minus, Sparkles, Store, Users, X, type LucideIcon } from 'lucide-react';
+import { Check, Clock, Copy, Download, ExternalLink, Gem, Minus, Sparkles, Store, Users, X, type LucideIcon } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { CONTACTO_VENTAS, useSuscripcion, type Metrica, type PlanOfrecido, type Suscripcion } from '../lib/suscripcion';
 import { pagarMensualidad } from '../lib/epayco';
 import { fechaCorta } from '../lib/fechas';
-import { api } from '../lib/api';
+import { api, descargar } from '../lib/api';
 import { useAuth } from '../hooks/useAuth';
 import { formatCOP } from '../lib/format';
 import { useToast } from '../components/ui';
@@ -879,6 +879,7 @@ function PlanTab() {
 
         <div className="space-y-3 pt-1">
           <Uso label="Operarios" m={usage.operators} />
+          <Uso label="Bahías" m={usage.bays} />
           <Uso label="Servicios activos" m={usage.services} />
           <Uso label="Turnos este mes" m={usage.appointments} />
         </div>
@@ -903,10 +904,12 @@ function PlanTab() {
               </p>
               <ul className="space-y-1.5 text-sm">
                 <Incluye si>{p.maxOperators === null ? 'Operarios sin límite' : `Hasta ${p.maxOperators} operarios`}</Incluye>
-                <Incluye si>Turnos sin límite</Incluye>
+                <Incluye si>{p.maxBays === null ? 'Bahías sin límite' : `Hasta ${p.maxBays} bahías`}</Incluye>
+                <Incluye si>{p.maxServices === null ? 'Servicios sin límite' : `Hasta ${p.maxServices} servicios`}</Incluye>
+                <Incluye si>Turnos y reservas web sin límite</Incluye>
                 <Incluye si={p.reports}>Reportes</Incluye>
-                <Incluye si={p.billing}>Facturación electrónica</Incluye>
-                <Incluye si={p.whatsapp}>Bot de WhatsApp</Incluye>
+                <Incluye si={p.billing}>Facturación electrónica (con tu cuenta de Alegra)</Incluye>
+                {p.whatsapp && <Pronto>Bot de WhatsApp: pronto, sin costo extra</Pronto>}
               </ul>
               {puedePagar && (
                 <button
@@ -945,6 +948,8 @@ function PlanTab() {
           </p>
         )}
       </section>
+
+      {user?.role === 'admin' && <TusDatos />}
 
       {pagos.length > 0 && (
         <section className="space-y-3">
@@ -990,6 +995,58 @@ function Uso({ label, m }: { label: string; m: Metrica }) {
         </div>
       )}
     </div>
+  );
+}
+
+/** Algo que el plan va a traer y todavía no: se dice, no se vende como hecho. */
+function Pronto({ children }: { children: ReactNode }) {
+  return (
+    <li className="flex items-center gap-2 text-gray-500">
+      <Clock aria-hidden="true" size={15} strokeWidth={2} className="text-gray-400" />
+      <span>{children}</span>
+    </li>
+  );
+}
+
+const EXPORTABLES: Array<{ tipo: string; texto: string }> = [
+  { tipo: 'clientes', texto: 'Clientes' },
+  { tipo: 'vehiculos', texto: 'Vehículos' },
+  { tipo: 'turnos', texto: 'Turnos' },
+  { tipo: 'pagos', texto: 'Pagos' },
+  { tipo: 'servicios', texto: 'Servicios' },
+];
+
+/** Tus datos son tuyos: descargarlos en CSV, aunque la cuenta esté vencida. */
+function TusDatos() {
+  const toast = useToast();
+  const [bajando, setBajando] = useState<string | null>(null);
+  const bajar = (tipo: string) => {
+    setBajando(tipo);
+    descargar(`/tenants/me/exportar/${tipo}`, `qlarity-${tipo}-${new Date().toLocaleDateString('en-CA')}.csv`)
+      .catch((err: Error) => toast.error(err.message))
+      .finally(() => setBajando(null));
+  };
+  return (
+    <section className="bg-white rounded-xl border border-gray-100 p-6 space-y-3">
+      <h3 className="text-base font-semibold text-gray-900">Tus datos</h3>
+      <p className="text-sm text-gray-500">
+        Son tuyos. Descárgalos cuando quieras en archivos que abre Excel o Google Sheets, también si dejas de usar Qlarity.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {EXPORTABLES.map((e) => (
+          <button
+            key={e.tipo}
+            type="button"
+            onClick={() => bajar(e.tipo)}
+            disabled={bajando !== null}
+            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-gray-200 text-sm font-medium text-gray-800 hover:border-gray-300 disabled:opacity-60"
+          >
+            <Download aria-hidden="true" size={15} />
+            {bajando === e.tipo ? 'Preparando…' : e.texto}
+          </button>
+        ))}
+      </div>
+    </section>
   );
 }
 

@@ -144,6 +144,12 @@ const envSchema = z.object({
   TURNSTILE_SITE_KEY: z.string().optional(),
   TURNSTILE_SECRET: z.string().optional(),
 
+  // ── Precio fundador ──────────────────────────────────────────────────────
+  // Lo que promete la página de Qlarity: los primeros lavaderos pagan menos el
+  // primer año. Se aplica solo al registrarse mientras queden cupos. 0 lo apaga.
+  FUNDADORES_CUPOS: z.coerce.number().int().min(0).default(20),
+  FUNDADORES_DESCUENTO: z.coerce.number().int().min(1).max(90).default(30),
+
   // ── Sesión en cookie ─────────────────────────────────────────────────────
   // El refresh token va en una cookie httpOnly, no en localStorage, para que un
   // XSS no se lleve siete días de sesión renovable. Ver modules/auth/cookies.ts.
