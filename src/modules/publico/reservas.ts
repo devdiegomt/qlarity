@@ -379,7 +379,11 @@ export async function reservar(req: Request, res: Response): Promise<void> {
     return;
   }
 
-  if (config.TURNSTILE_SECRET && !(await captchaValido(b.captcha, req.ip))) {
+  // Por el panel la petición pasa por Vercel y req.ip es la de Vercel, no la
+  // del visitante (brecha #7): mejor no mandarla a Cloudflare —es opcional— que
+  // mandar una equivocada.
+  const ipVisitante = req.headers['x-vercel-id'] ? undefined : req.ip;
+  if (config.TURNSTILE_SECRET && !(await captchaValido(b.captcha, ipVisitante))) {
     throw new AppError('No pudimos verificar que no eres un robot. Recarga la página e inténtalo de nuevo.', 400, { codigo: 'CAPTCHA' });
   }
 

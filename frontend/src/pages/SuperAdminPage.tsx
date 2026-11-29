@@ -35,6 +35,8 @@ interface TenantListItem {
   monthRevenue: number;
   createdAt: string;
   mensualidad: Mensualidad;
+  /** Con qué comparte datos con otra cuenta: 'teléfono', 'NIT', 'correo'. */
+  duplicados: string[];
 }
 
 /** La mensualidad en una palabra (resumenMensualidad del backend). */
@@ -186,6 +188,7 @@ interface TenantDetailData {
   onboarding: Array<{ step: string; created_at: string }>;
   pagos: PagoMensualidad[];
   mensualidad: Mensualidad;
+  parecidas: Array<{ id: string; nombre: string; creado: string; motivos: string[] }>;
 }
 
 interface Plan {
@@ -636,6 +639,9 @@ function TenantsTab() {
                       </span>
                       {!t.isActive && <Badge variant="danger">Inactivo</Badge>}
                       <EtiquetaMensualidad m={t.mensualidad} />
+                      {t.duplicados.length > 0 && (
+                        <Badge variant="danger">Posible duplicado: {t.duplicados.join(', ')}</Badge>
+                      )}
                       {t.whatsappEnabled && <MessageCircle aria-hidden="true" size={15} strokeWidth={1.6} className="text-green-700" aria-label="WhatsApp activo" />}
                       {t.billingProvider && (
                         <span
@@ -877,6 +883,24 @@ function TenantDetailModal({
             </div>
 
             <Suscripcion tenant={data.tenant} onGuardado={() => { onChanged(); fetchAll(); }} />
+
+            {data.parecidas.length > 0 && (
+              <Section title="Posibles duplicados">
+                <p className="text-sm text-gray-500 mb-2">
+                  Otras cuentas con el mismo teléfono, NIT o correo. Puede ser otra sede, o alguien abriendo cuentas para
+                  repetir la prueba gratis (que ya no la reciben: una por teléfono).
+                </p>
+                <ul className="divide-y divide-gray-100 border border-gray-100 rounded-lg">
+                  {data.parecidas.map((p) => (
+                    <li key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
+                      <span className="font-medium text-gray-900">{p.nombre}</span>
+                      <span className="text-xs text-gray-500 flex-1">creada {formatDateTime(p.creado)}</span>
+                      <Badge variant="danger">mismo {p.motivos.join(', ')}</Badge>
+                    </li>
+                  ))}
+                </ul>
+              </Section>
+            )}
 
             <Section title="Mensualidad (ePayco)">
               <div className="flex flex-wrap items-center gap-2 mb-3">

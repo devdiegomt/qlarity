@@ -20,7 +20,7 @@ async function registrar(nombre: string): Promise<{ token: string; tenantId: str
   const correo = `vendido-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@ejemplo.co`;
   correos.push(correo);
   const r = await request(app).post('/api/onboarding/register').send({
-    aceptaPolitica: true, businessName: nombre, phone: '3007776622', openingTime: '08:00', closingTime: '18:00',
+    aceptaPolitica: true, businessName: nombre, phone: `30${Math.floor(10_000_000 + Math.random() * 89_999_999)}`, openingTime: '08:00', closingTime: '18:00',
     adminEmail: correo, adminPassword: 'Segura123', adminFirstName: 'Dueño',
   });
   expect(r.status).toBe(201);

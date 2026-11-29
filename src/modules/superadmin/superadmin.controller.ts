@@ -35,10 +35,11 @@ export async function listTenants(req: Request, res: Response): Promise<void> {
 
   type TenantListRow = TenantRow & {
     user_count: string; today_appointments: string; month_revenue: string; pagado_hasta_txt: string | null;
+    duplicados: string[];
   };
 
   const { rows } = await db.query<TenantListRow>(
-    `SELECT t.*, to_char(t.pagado_hasta, 'YYYY-MM-DD') AS pagado_hasta_txt,
+    `SELECT t.*, to_char(t.pagado_hasta, 'YYYY-MM-DD') AS pagado_hasta_txt, ${SQL_DUPLICADOS} AS duplicados,
             (SELECT COUNT(*) FROM users u WHERE u.tenant_id = t.id AND u.is_active = true) AS user_count,
             (SELECT COUNT(*) FROM appointments a WHERE a.tenant_id = t.id AND a.scheduled_date = (NOW() AT TIME ZONE t.timezone)::date) AS today_appointments,
             (SELECT COALESCE(SUM(p.amount), 0) FROM payments p WHERE p.tenant_id = t.id AND p.created_at >= DATE_TRUNC('month', NOW())) AS month_revenue
@@ -59,10 +60,23 @@ export async function listTenants(req: Request, res: Response): Promise<void> {
     monthRevenue:      parseInt(t.month_revenue, 10),
     createdAt:         t.created_at.toISOString(),
     mensualidad:       resumenMensualidad({ ...t, pagado_hasta: t.pagado_hasta_txt }),
+    duplicados:        t.duplicados,
   }));
 
   res.json({ data, pagination: { total: parseInt(countRows[0].count, 10), page: pageN, limit: limitN } });
 }
+
+/**
+ * Otras cuentas con el mismo teléfono, NIT o correo: quien abre cuentas nuevas
+ * para estirar la prueba gratis. El NIT se compara por sus primeros 9 dígitos,
+ * para que «900123456-7» y «900123456» cuenten como el mismo. `t` es el tenant.
+ */
+const NIT_BASE = (col: string) => `left(regexp_replace(coalesce(${col}, ''), '[^0-9]', '', 'g'), 9)`;
+const SQL_DUPLICADOS = `ARRAY_REMOVE(ARRAY[
+  CASE WHEN t.phone IS NOT NULL AND EXISTS (SELECT 1 FROM tenants o WHERE o.id <> t.id AND o.phone = t.phone) THEN 'teléfono' END,
+  CASE WHEN length(${NIT_BASE('t.nit')}) >= 6 AND EXISTS (SELECT 1 FROM tenants o WHERE o.id <> t.id AND ${NIT_BASE('o.nit')} = ${NIT_BASE('t.nit')}) THEN 'NIT' END,
+  CASE WHEN t.email IS NOT NULL AND EXISTS (SELECT 1 FROM tenants o WHERE o.id <> t.id AND lower(o.email) = lower(t.email)) THEN 'correo' END
+], NULL)`;
 
 // ─── GET /api/superadmin/tenants/:id ─────────────────────────────────────────
 
@@ -101,6 +115,20 @@ export async function getTenantDetail(req: Request, res: Response): Promise<void
       [tenant.id],
     ),
   ]);
+  // Las otras cuentas que comparten teléfono, NIT o correo con esta, con nombre.
+  const { rows: parecidas } = await db.query<{ id: string; name: string; created_at: Date; motivos: string[] }>(
+    `SELECT o.id, o.name, o.created_at, ARRAY_REMOVE(ARRAY[
+              CASE WHEN o.phone = t.phone THEN 'teléfono' END,
+              CASE WHEN length(${NIT_BASE('t.nit')}) >= 6 AND ${NIT_BASE('o.nit')} = ${NIT_BASE('t.nit')} THEN 'NIT' END,
+              CASE WHEN lower(o.email) = lower(t.email) THEN 'correo' END], NULL) AS motivos
+       FROM tenants t JOIN tenants o ON o.id <> t.id
+      WHERE t.id = $1
+        AND (o.phone = t.phone
+             OR (length(${NIT_BASE('t.nit')}) >= 6 AND ${NIT_BASE('o.nit')} = ${NIT_BASE('t.nit')})
+             OR lower(o.email) = lower(t.email))
+      ORDER BY o.created_at`,
+    [tenant.id],
+  );
 
   res.json({
     tenant: { ...tenant, billing_api_key: tenant.billing_api_key ? '***configurado***' : null },
@@ -110,6 +138,7 @@ export async function getTenantDetail(req: Request, res: Response): Promise<void
     onboarding,
     pagos,
     mensualidad: resumenMensualidad({ ...tenant, pagado_hasta: pagado[0]?.pagado_hasta ?? null }),
+    parecidas: parecidas.map((p) => ({ id: p.id, nombre: p.name, creado: p.created_at.toISOString(), motivos: p.motivos })),
   });
 }
 

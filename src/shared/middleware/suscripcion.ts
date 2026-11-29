@@ -117,7 +117,10 @@ function permitidaSiempre(req: Request): boolean {
   // Derecho de supresión (Ley 1581): no depende de que el lavadero pague.
   if (/^\/api\/customers\/[^/]+\/anonimizar\/?$/.test(ruta)) return true;
   // Pagar: justamente lo que tiene que poder hacer quien tiene la cuenta vencida.
-  return /^\/api\/suscripcion\/checkout\/?$/.test(ruta);
+  if (/^\/api\/suscripcion\/checkout\/?$/.test(ruta)) return true;
+  // Terminar el registro (servicios iniciales): una cuenta que nace sin prueba
+  // —el teléfono ya la usó— tiene que poder quedar configurada para pagar.
+  return /^\/api\/onboarding\/(services|complete)\/?$/.test(ruta);
 }
 
 export async function exigirSuscripcionVigente(

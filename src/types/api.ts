@@ -242,6 +242,8 @@ export interface TenantListItemDto {
   createdAt: string;
   /** La mensualidad en una palabra (ver resumenMensualidad). */
   mensualidad: { estado: string; dias: number | null; pagadoHasta: string | null };
+  /** Con qué comparte datos con otra cuenta: 'teléfono', 'NIT', 'correo'. */
+  duplicados: string[];
 }
 
 // ─── WhatsApp bridge ──────────────────────────────────────────────────────────

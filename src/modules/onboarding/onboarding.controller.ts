@@ -50,19 +50,30 @@ export async function register(req: Request, res: Response): Promise<void> {
 
     type TenantRow = { id: string; name: string; slug: string; plan: string; trial_ends_at: Date };
 
+    // Una prueba gratis por número de celular. Quien abre otra cuenta con el
+    // mismo número para estirar los 14 días la recibe ya vencida (ve todo, y
+    // para registrar elige un plan) y sin precio fundador. Abrirla igual se
+    // puede: puede ser una segunda sede, que paga desde el primer día.
+    const { rows: previas } = await client.query<{ n: number }>(
+      'SELECT COUNT(*)::int AS n FROM tenants WHERE phone = $1',
+      [phone.trim()],
+    );
+    const pruebaUsada = previas[0].n > 0;
+
     const { rows: tenantRows } = await client.query<TenantRow>(
       `INSERT INTO tenants (name, slug, nit, owner_name, phone, email, address, city,
          opening_time, closing_time, bays_count, plan, subscription_status, trial_ends_at)
        -- 14 días de prueba con todo lo de Estudio Pro. Antes decía 'free': el
        -- registro prometía la prueba y el lavadero arrancaba en el plan Gratis.
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'estudio_pro', 'trial', NOW() + INTERVAL '14 days')
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'estudio_pro', 'trial',
+               CASE WHEN $12 THEN NOW() ELSE NOW() + INTERVAL '14 days' END)
        RETURNING id, name, slug, plan, trial_ends_at`,
       [
         businessName.trim(), slug,
         nit?.trim() ?? null, ownerName?.trim() ?? null,
         phone.trim(), (email ?? adminEmail).trim().toLowerCase(),
         address?.trim() ?? null, city?.trim() ?? 'Bogotá',
-        openingTime ?? '07:00', closingTime ?? '19:00', baysCount ?? 3,
+        openingTime ?? '07:00', closingTime ?? '19:00', baysCount ?? 3, pruebaUsada,
       ],
     );
     const tenant = tenantRows[0];
@@ -98,7 +109,12 @@ export async function register(req: Request, res: Response): Promise<void> {
     // página lo prometía y sólo se aplicaba si el superadmin se acordaba.
     // Los cupos se cuentan por este paso del registro, no por el descuento:
     // así uno puesto a mano desde el superadmin no gasta un cupo.
-    if (config.FUNDADORES_CUPOS > 0) {
+    if (pruebaUsada) {
+      await client.query(
+        `INSERT INTO onboarding_log (tenant_id, step, metadata) VALUES ($1, 'prueba_repetida', $2)`,
+        [tenant.id, JSON.stringify({ motivo: 'teléfono con otra cuenta' })],
+      );
+    } else if (config.FUNDADORES_CUPOS > 0) {
       const { rows: fundadores } = await client.query<{ n: number }>(
         `SELECT COUNT(*)::int AS n FROM onboarding_log WHERE step = 'precio_fundador'`,
       );
@@ -142,6 +158,7 @@ export async function register(req: Request, res: Response): Promise<void> {
       tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, plan: tenant.plan, trialEndsAt: tenant.trial_ends_at },
       user:   { id: admin.id, email: admin.email, firstName: admin.first_name, lastName: admin.last_name, role: admin.role },
       accessToken,
+      pruebaUsada,
       ...(config.AUTH_REFRESH_IN_BODY ? { refreshToken } : {}),
     });
   } catch (err) {
