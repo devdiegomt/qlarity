@@ -333,6 +333,18 @@ export async function api<T = unknown>(path: string, options: ApiOptions = {}): 
     );
   }
 
+  if (res.status === 429) {
+    // Cuánto falta, si el servidor lo dice: mejor que «en unos minutos».
+    const segundos = Number(res.headers.get('RateLimit-Reset'));
+    const espera =
+      segundos > 0
+        ? segundos < 90
+          ? `${Math.ceil(segundos)} segundos`
+          : `${Math.ceil(segundos / 60)} minutos`
+        : 'unos minutos';
+    throw new ApiError(`Demasiadas solicitudes seguidas. Intenta de nuevo en ${espera}.`, 429, data);
+  }
+
   if (!res.ok) {
     const errData = (data ?? {}) as { error?: string };
     throw new ApiError(errData.error ?? 'Error del servidor', res.status, data);

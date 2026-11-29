@@ -52,7 +52,7 @@ app.use(
     credentials: true,
     // El nombre del archivo de las exportaciones: sin esto, desde otro origen
     // el navegador no deja leerlo y la descarga sale como «qlarity.csv».
-    exposedHeaders: ['Content-Disposition'],
+    exposedHeaders: ['Content-Disposition', 'RateLimit-Reset'],
   }),
 );
 app.use(express.json({ limit: '1mb' }));
@@ -73,6 +73,8 @@ const limiter = crearLimiteGlobal({
     ? parseInt(process.env.RATE_LIMIT_WINDOW_MS, 10)
     : 15 * 60 * 1_000,
   max: process.env.RATE_LIMIT_MAX ? parseInt(process.env.RATE_LIMIT_MAX, 10) : 100,
+  // Con sesión: 40 por minuto de promedio. Ver crearLimiteGlobal.
+  maxUsuario: process.env.RATE_LIMIT_USUARIO_MAX ? parseInt(process.env.RATE_LIMIT_USUARIO_MAX, 10) : 600,
 });
 // Las páginas públicas van en un balde propio, por lavadero: ver
 // crearLimitePublico. Si compartieran el global, martillar una página de
