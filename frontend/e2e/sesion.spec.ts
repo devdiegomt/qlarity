@@ -136,6 +136,10 @@ test.describe('recargar la página', () => {
     const otra = await context.newPage();
     await otra.goto('/');
     await expect(otra.locator('#password')).toHaveCount(0, { timeout: 15_000 });
+    // Que termine todo lo que la carga de '/' tenga en vuelo: si no, un refresh
+    // de esa carga, ya en camino, se confunde con el de la navegación de abajo
+    // («pidió el refresh a los 3 ms»).
+    await otra.waitForLoadState('networkidle');
 
     // Esta pestaña toma el candado y lo sostiene, como si estuviera renovando.
     const SOSTENIDO_MS = 1500;

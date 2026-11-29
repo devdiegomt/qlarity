@@ -159,6 +159,24 @@ export async function anonimizarCliente(
       [tenantId, customerId],
     );
     await borrarFotos(rows, 'supresión del cliente');
+
+    // Y la foto de perfil de sus vehículos.
+    const { rows: carros } = await db.query<{ id: string; foto_path: string }>(
+      `SELECT id, foto_path FROM vehicles WHERE tenant_id = $1 AND customer_id = $2 AND foto_path IS NOT NULL`,
+      [tenantId, customerId],
+    );
+    const almacen = obtenerAlmacen();
+    if (carros.length > 0 && almacen) {
+      try {
+        await almacen.borrar(carros.map((c) => c.foto_path));
+        await db.query(
+          'UPDATE vehicles SET foto_path = NULL, foto_at = NULL WHERE tenant_id = $1 AND id = ANY($2::uuid[])',
+          [tenantId, carros.map((c) => c.id)],
+        );
+      } catch (err) {
+        logger.error({ err, carros: carros.length }, 'No se pudo borrar la foto de los vehículos del cliente suprimido');
+      }
+    }
   }
   return hecho;
 }

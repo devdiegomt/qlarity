@@ -1,3 +1,4 @@
+import { borrarFotoDeVehiculo } from './foto';
 import type { Request, Response } from 'express';
 import * as db from '../../shared/db';
 import { AppError } from '../../shared/middleware/errorHandler';
@@ -138,12 +139,15 @@ export async function update(req: Request, res: Response): Promise<void> {
 // ─── DELETE /api/vehicles/:id ─────────────────────────────────────────────────
 
 export async function remove(req: Request, res: Response): Promise<void> {
-  const { rows } = await db.query<{ id: string }>(
+  const { rows } = await db.query<{ id: string; foto_path: string | null }>(
     `UPDATE vehicles SET deleted_at = NOW()
-     WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL RETURNING id`,
+     WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL RETURNING id,
+       (SELECT foto_path FROM vehicles WHERE id = $1 AND tenant_id = $2) AS foto_path`,
     [req.params.id, req.tenantId],
   );
   if (rows.length === 0) throw new AppError('Vehículo no encontrado', 404);
+  // Su foto ya no tiene para qué quedarse.
+  if (rows[0].foto_path) await borrarFotoDeVehiculo(req.tenantId!, req.params.id as string, rows[0].foto_path);
   res.json({ message: 'Vehículo eliminado' });
 }
 

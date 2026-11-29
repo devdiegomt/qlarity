@@ -43,6 +43,7 @@ Nomenclatura: `RF-<módulo>-<n>`.
 | RF-TUR-17 | Modo opcional **«Reservas web por confirmar»**: entran pendientes de confirmar (guardan su cupo) y el lavadero las confirma en Próximas reservas | idem |
 | RF-TUR-18 | **Recordar por WhatsApp** desde Próximas reservas (mensaje listo; queda marcado «Recordado») | `e2e/reservas-confianza.spec.ts` |
 | RF-TUR-19 | Un carro sin hora (llegó sin reservar) ocupa una bahía desde que se registró o empezó a lavarse: la web no vende ese cupo | `reservas-confianza.test.ts` |
+| RF-TUR-20 | **Foto del carro:** una por vehículo, para reconocerlo al llegar (detalle del turno → «El carro»). Se toma con la cámara o se elige una de recepción («Usar como foto del carro», que la copia). No vence a los 90 días como las de recepción; se borra al eliminar el vehículo o al suprimir al cliente (la placa se ve) | `vehicles/foto.ts`, `vehicles.foto_path`, `foto-vehiculo.test.ts`, `e2e/fotos.spec.ts` |
 | RF-TUR-20 | Captcha opcional (Cloudflare Turnstile) en la página de reservas, activo si están `TURNSTILE_SITE_KEY` y `TURNSTILE_SECRET` | `reservas-captcha.test.ts` |
 
 ### Fidelización

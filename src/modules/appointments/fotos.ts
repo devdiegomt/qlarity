@@ -36,7 +36,7 @@ export function tipoDeImagen(b: Buffer): { tipo: string; ext: 'jpg' | 'png' | 'w
   return null;
 }
 
-function exigirAlmacen(): Almacen {
+export function exigirAlmacen(): Almacen {
   const a = obtenerAlmacen();
   if (!a) {
     throw new AppError(
