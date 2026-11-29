@@ -44,7 +44,7 @@ jobs:
           --health-retries 10
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Que estén los secretos
         env:
@@ -80,7 +80,7 @@ jobs:
         run: scripts/verificar-respaldo.sh respaldo/*.dump.gpg
 
       - name: Guardar
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: respaldo-${{ github.run_id }}
           path: respaldo/
