@@ -7,6 +7,7 @@
 #   qlarity-AAAA-MM-DD.dump.gpg   el respaldo (formato custom de pg_dump), cifrado
 #   qlarity-AAAA-MM-DD.filas      cuántas filas tenía cada tabla al respaldar
 #   qlarity-AAAA-MM-DD.extensiones uuid-ossp y pgcrypto, y en qué esquema estaban
+#   qlarity-AAAA-MM-DD.roles       los roles que nombran las políticas (carwash_app)
 #
 # ## Por qué cifrado
 #
@@ -72,6 +73,16 @@ psql "$DATABASE_URL" -tA -F' ' -c "
 psql "$DATABASE_URL" -tA -F' ' -c "
   SELECT e.extname, n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace
    WHERE e.extname IN ('uuid-ossp', 'pgcrypto') ORDER BY 1" > "$base.extensiones"
+
+# Las políticas de plans y refresh_tokens son «TO carwash_app»: restaurarlas en
+# una base sin ese rol falla. Los roles no van en un pg_dump (son del servidor,
+# no de la base), así que se anotan para crearlos antes de restaurar.
+psql "$DATABASE_URL" -tA -c "
+  SELECT DISTINCT r.rolname
+    FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    JOIN pg_roles r ON r.oid = ANY (p.polroles)
+   WHERE n.nspname = 'public' ORDER BY 1" > "$base.roles"
 
 "${pg_dump_cmd[@]}" "${opciones[@]}" "$DATABASE_URL" \
   | gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase "$RESPALDO_CLAVE" -o "$base.dump.gpg"

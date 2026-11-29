@@ -34,6 +34,20 @@ if [ -f "$extensiones" ]; then
   done < "$extensiones"
 fi
 
+# Los roles que nombran las políticas, sin permiso de entrar: sólo para que las
+# políticas se puedan crear. Restaurando en producción, db:migrate-rls (o
+# scripts/rls-supabase.sql) le pone después la contraseña a carwash_app.
+roles="${archivo%.dump.gpg}.roles"
+if [ -f "$roles" ]; then
+  while read -r rol; do
+    [ -n "$rol" ] || continue
+    psql "$DESTINO_URL" -q -v ON_ERROR_STOP=1 -v rol="$rol" <<'SQL'
+SELECT format('CREATE ROLE %I NOLOGIN', :'rol')
+ WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'rol') \gexec
+SQL
+  done < "$roles"
+fi
+
 gpg --batch --quiet --decrypt --passphrase "$RESPALDO_CLAVE" "$archivo" > "$temporal/respaldo.dump"
 # Con --schema=public el respaldo trae «CREATE SCHEMA public», que choca con el
 # public que ya tiene cualquier base nueva. Se restaura todo lo demás.
