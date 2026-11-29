@@ -873,6 +873,7 @@ ePayco) y cualquiera puede llamarla.
 | Nadie fabrica una confirmación | Firma `sha256(P_CUST_ID_CLIENT^P_KEY^x_ref_payco^x_transaction_id^x_amount^x_currency_code)`, comparada en tiempo constante. `P_KEY` sólo vive en Render |
 | No se paga menos de lo debido | El monto lo fija el servidor al crear el pago; la confirmación tiene que traer ese monto exacto y `COP` |
 | Un pago de prueba no activa nada en producción | Con `EPAYCO_PRUEBAS=false`, `x_test_request=TRUE` se rechaza |
+| El pago de verificación no abarata a nadie más | `EPAYCO_VERIFICACION_TENANT` aplica sólo al lavadero con ese id; la confirmación debe traer el monto guardado en el pago |
 | Repeticiones | El pago se bloquea (`FOR UPDATE`) y el mes se suma sólo al pasar a aceptado |
 | Aislamiento | La confirmación encuentra el lavadero por la referencia del pago (como las páginas públicas por su slug) y sigue con RLS; `pagos_suscripcion` tiene su política |
 | La vuelta del checkout | `GET /api/suscripcion/verificar` consulta a ePayco y aplica **las mismas** reglas, firma incluida |

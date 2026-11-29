@@ -93,11 +93,13 @@ beforeAll(async () => {
 beforeEach(async () => {
   Object.assign(process.env, ENV);
   delete process.env.EPAYCO_PRUEBAS;
+  delete process.env.EPAYCO_VERIFICACION_TENANT;
+  delete process.env.EPAYCO_VERIFICACION_MONTO;
   await db.queryAdmin(`DELETE FROM pagos_suscripcion WHERE tenant_id = $1`, [TENANT]);
   await ponerTenant({ subscription_status: 'active', plan: 'estudio_pro', pagado_hasta: null, discount_pct: 0, discount_until: null, trial_ends_at: null });
 });
 afterAll(async () => {
-  for (const k of [...Object.keys(ENV), 'EPAYCO_PRUEBAS']) delete process.env[k];
+  for (const k of [...Object.keys(ENV), 'EPAYCO_PRUEBAS', 'EPAYCO_VERIFICACION_TENANT', 'EPAYCO_VERIFICACION_MONTO']) delete process.env[k];
   await db.queryAdmin(`DELETE FROM pagos_suscripcion WHERE tenant_id = $1`, [TENANT]);
   await ponerTenant(original);
   await db.pool.end();
@@ -125,6 +127,28 @@ describe('crear el pago', () => {
     // La llave secreta no sale nunca.
     expect(JSON.stringify(r.body)).not.toContain(P_KEY);
     expect((await pago(r.body.referencia)).estado).toBe('pendiente');
+  });
+
+  it('pago de verificación: sólo el lavadero indicado paga $1.000, y vale un mes como cualquier pago', async () => {
+    process.env.EPAYCO_PRUEBAS = 'false';
+    // Otro lavadero: no le cambia nada.
+    process.env.EPAYCO_VERIFICACION_TENANT = 'b0000000-0000-0000-0000-000000000002';
+    expect((await checkout('estudio')).body.monto).toBe(149000);
+
+    process.env.EPAYCO_VERIFICACION_TENANT = TENANT.toUpperCase();
+    const r = await checkout('estudio');
+    expect(r.body.monto).toBe(1000);
+    expect(r.body.checkout.datos.amount).toBe('1000');
+    expect(r.body.checkout.datos.description).toContain('verificación');
+
+    // Con el monto de la mensualidad no cuadra: sólo cuenta el que se guardó.
+    expect((await confirmar(confirmacion(r.body.referencia, 149000, { x_test_request: 'FALSE' }))).body.estado).not.toBe('aceptado');
+    const ok = await confirmar(confirmacion(r.body.referencia, 1000, { x_test_request: 'FALSE' }));
+    expect(ok.body.estado).toBe('aceptado');
+    expect(await tenant()).toMatchObject({ subscription_status: 'active', plan: 'estudio' });
+
+    process.env.EPAYCO_VERIFICACION_MONTO = '2500';
+    expect((await checkout('estudio')).body.monto).toBe(2500);
   });
 
   it('sólo el administrador paga, y sólo planes que se ofrecen', async () => {
