@@ -35,6 +35,7 @@ import { initCronJobs } from './shared/db/cron';
 import { verificarRls } from './shared/db/rls';
 import { diagnosticoProxy } from './shared/middleware/diagnosticoProxy';
 import { confiarEnProxy } from './shared/http/ipCliente';
+import reporteCsp from './shared/http/reporteCsp';
 
 const app: Express = express();
 // La IP real del visitante detrás de Cloudflare y Render (brecha #7): ver
@@ -91,6 +92,9 @@ app.use('/api/', (req, res, next) =>
 // ---------------------------------------------------------------------------
 // Health Check
 // ---------------------------------------------------------------------------
+// Lo que bloquea la CSP del panel: ver shared/http/reporteCsp.ts.
+app.use('/api/csp-reporte', reporteCsp);
+
 app.get('/api/health', (_req: Request, res: Response) => {
   res.json({
     status: 'ok',
