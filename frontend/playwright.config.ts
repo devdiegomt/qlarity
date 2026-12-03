@@ -96,6 +96,12 @@ export default defineConfig({
 
   use: {
     baseURL: 'http://localhost:5173',
+    // El build de producción (E2E_PRODUCCION=1) registra el service worker de
+    // la PWA. Con él activo, en WebKit `page.route` no ve las peticiones que
+    // pasan por el worker: el sustituto de ePayco y la API caída simulada no se
+    // aplicaban y esas pruebas fallaban sólo en Safari. Lo que prueban estas
+    // pruebas no depende del worker.
+    serviceWorkers: 'block',
     trace: 'retain-on-failure',
   },
 
