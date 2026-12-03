@@ -290,9 +290,12 @@ bloqueado.
 
 **Al agregar un servicio externo** (Sentry, analítica, otra pasarela), hay que
 sumar su dominio a la directiva que corresponda, o el navegador lo bloquea.
-**Al reactivar el pago con ePayco**, hacer un pago y revisar el log: el
-checkout carga `checkout-v2.js`, que podría usar dominios que las pruebas
-(que simulan el checkout) no ven.
+**Al reactivar el pago con ePayco**, hacer un pago y revisar el log: las
+pruebas simulan el checkout y no ven sus dominios. Los de `checkout-v2.js`
+(`apiflow.epayco.co`, `apiflow.epayco.io`, `new-checkout.epayco.co`) se
+sumaron el 3 de diciembre de 2026, revisando el archivo ya limpio: ePayco lo
+reemplazó el 30 de noviembre (20:49 UTC `checkout.js`, 22:08 UTC
+`epayco.min.js`) sin el bloque añadido.
 
 ## 3. Aislamiento multi-tenant
 
