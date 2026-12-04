@@ -278,6 +278,16 @@ ese dominio. Lo que pase **dentro** de la ventana de pago de ePayco
 | `img-src` | El panel, `data:`/`blob:`, Supabase y el botón de ePayco |
 | `frame-ancestors 'none'` | Nadie puede meter el panel en un `<iframe>` (clickjacking) |
 
+**También va dentro de la página.** El service worker de la PWA guarda
+`index.html` y lo entrega con las cabeceras de cuando lo guardó: quien tenía
+el panel antes de la CSP recibía la copia vieja, sin ella (visto en producción
+el 4 de diciembre de 2026, «200 OK (from service worker)»). Por eso el build
+pone la misma política en un `<meta http-equiv>` al principio de `<head>`
+(`cspEnLaPagina` en `vite.config.ts`, generada desde `vercel.json`). En el
+`<meta>` no van `frame-ancestors` ni `report-uri`, que el navegador ignora
+ahí; esos siguen en la cabecera. Cambiar la CSP cambia `index.html`, y eso
+hace que el service worker renueve su copia.
+
 **Lo que bloquee se ve en el log**: `report-uri /api/csp-reporte` →
 «La CSP del panel bloqueó algo», con la directiva, el origen bloqueado y la
 página sin query string (`shared/http/reporteCsp.ts`).
