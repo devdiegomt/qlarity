@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { readFileSync } from 'node:fs';
@@ -28,9 +28,42 @@ function cabecerasDeProduccion(): Record<string, string> {
   return cabeceras;
 }
 
+/**
+ * La misma CSP, dentro de index.html como `<meta http-equiv>`.
+ *
+ * La cabecera de Vercel no alcanza sola: el service worker de la PWA guarda
+ * index.html y lo entrega desde el teléfono o el computador **con las
+ * cabeceras de cuando lo guardó**. Quien tenía el panel antes de la CSP seguía
+ * recibiendo la copia vieja, sin ella (se vio en producción el 4 de diciembre
+ * de 2026: «200 OK (from service worker)», sin `content-security-policy`).
+ * En la página, la política viaja con el HTML guardado.
+ *
+ * Sale de vercel.json, así que no se desincronizan. Sin `frame-ancestors` ni
+ * `report-uri`: en un `<meta>` el navegador los ignora (y avisa en la
+ * consola); esos dos siguen en la cabecera. Sólo en el build: en desarrollo
+ * Vite inyecta scripts en línea y un websocket que esta política bloquearía.
+ */
+function cspEnLaPagina(): Plugin {
+  return {
+    name: 'qlarity-csp-en-la-pagina',
+    apply: 'build',
+    transformIndexHtml() {
+      const politica = cabecerasDeProduccion()
+        ['Content-Security-Policy'].split(';')
+        .map((d) => d.trim())
+        .filter((d) => d && !/^(frame-ancestors|report-uri|report-to|sandbox)\b/.test(d))
+        .join('; ');
+      return [
+        { tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: politica }, injectTo: 'head-prepend' },
+      ];
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
     react(),
+    cspEnLaPagina(),
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],

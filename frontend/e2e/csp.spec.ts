@@ -51,3 +51,15 @@ test('un script que intenta sacar los datos del formulario a otro dominio queda 
   expect(salio.fetchSalio).toBe(false);
   await expect.poll(() => bloqueos.some((u) => u.includes('dashboard.davipay.com'))).toBe(true);
 });
+
+test('la CSP también va dentro de la página, para la copia que guarda el service worker', async ({ page, request }) => {
+  const cabecera = await conCsp(page);
+  const html = await (await request.get('/login')).text();
+  const meta = /<meta http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(html)?.[1] ?? '';
+  // Va antes que cualquier script: una política que llega después no cubre lo que ya cargó.
+  expect(html.indexOf('Content-Security-Policy')).toBeLessThan(html.indexOf('<script'));
+  // La misma política que la cabecera, sin lo que un <meta> no admite.
+  const directivas = (p: string) =>
+    p.split(';').map((d) => d.trim()).filter((d) => d && !/^(frame-ancestors|report-uri)\b/.test(d));
+  expect(directivas(meta.replace(/&#39;/g, "'"))).toEqual(directivas(cabecera));
+});
