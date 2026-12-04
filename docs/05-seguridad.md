@@ -254,6 +254,49 @@ Ahora esas rutas llevan su propio limitador, contado por
 demostró conocer el secreto compartido, así que lo que queda por contener no es
 un atacante anónimo sino un cliente —o un bucle— hablando de más.
 
+### Content-Security-Policy del panel
+
+El panel sale con una CSP (`frontend/vercel.json`) que le dice al navegador a
+qué dominios puede cargar scripts, abrir marcos y **enviar datos**. Lo que no
+está en la lista se bloquea, aunque lo intente un script de un tercero.
+
+**Por qué existe.** El 29 de noviembre de 2026 los scripts de pago de ePayco
+(`checkout.epayco.co/checkout.js` y `epayco.min.js`, modificados en su
+servidor a las 19:05 UTC) traían al final un bloque que leía cada 0,6 s todos
+los campos de la página y los mandaba en texto plano, con `sendBeacon`, a
+`dashboard.davipay.com`. El pago se apagó en Render (sin `PUBLIC_KEY`) y se
+reportó a ePayco. Con esta CSP, aunque el script vuelva a estar comprometido,
+desde las páginas de Qlarity no puede sacar nada: `connect-src` no incluye
+ese dominio. Lo que pase **dentro** de la ventana de pago de ePayco
+(`secure.epayco.co`) no lo controla Qlarity.
+
+| Directiva | Qué permite |
+|---|---|
+| `script-src` | El panel, Turnstile (`challenges.cloudflare.com`) y el checkout de ePayco |
+| `connect-src` | La API (por `/api` o directo a Render), Supabase (fotos) y los dominios que usa el checkout de ePayco |
+| `frame-src` | Turnstile y la ventana de pago de ePayco |
+| `img-src` | El panel, `data:`/`blob:`, Supabase y el botón de ePayco |
+| `frame-ancestors 'none'` | Nadie puede meter el panel en un `<iframe>` (clickjacking) |
+
+**Lo que bloquee se ve en el log**: `report-uri /api/csp-reporte` →
+«La CSP del panel bloqueó algo», con la directiva, el origen bloqueado y la
+página sin query string (`shared/http/reporteCsp.ts`).
+
+**Las pruebas del panel corren con esta CSP** (`E2E_PRODUCCION=1`, así corre
+CI): `vite preview` sirve el build con las cabeceras de `vercel.json`. Una
+regla que bloquee algo que el panel necesita rompe las pruebas antes que a los
+usuarios. `e2e/csp.spec.ts` comprueba que un envío como el del skimmer queda
+bloqueado.
+
+**Al agregar un servicio externo** (Sentry, analítica, otra pasarela), hay que
+sumar su dominio a la directiva que corresponda, o el navegador lo bloquea.
+**Al reactivar el pago con ePayco**, hacer un pago y revisar el log: las
+pruebas simulan el checkout y no ven sus dominios. Los de `checkout-v2.js`
+(`apiflow.epayco.co`, `apiflow.epayco.io`, `new-checkout.epayco.co`) se
+sumaron el 3 de diciembre de 2026, revisando el archivo ya limpio: ePayco lo
+reemplazó el 30 de noviembre (20:49 UTC `checkout.js`, 22:08 UTC
+`epayco.min.js`) sin el bloque añadido.
+
 ## 3. Aislamiento multi-tenant
 
 El aislamiento es **por columna**: cada tabla de negocio tiene `tenant_id` y

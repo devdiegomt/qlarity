@@ -2,5 +2,20 @@
   "rewrites": [
     { "source": "/api/:ruta*", "destination": "https://carwash-api-lnst.onrender.com/api/:ruta*" },
     { "source": "/(.*)", "destination": "/index.html" }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://checkout.epayco.co; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://*.rackcdn.com; font-src 'self' data:; connect-src 'self' https://carwash-api-lnst.onrender.com https://*.supabase.co https://secure.epayco.co https://msecure.epayco.co https://ms-checkout-create-transaction.epayco.co https://apify-private.epayco.co https://apiflow.epayco.co https://apiflow.epayco.io https://new-checkout.epayco.co; frame-src https://challenges.cloudflare.com https://secure.epayco.co https://msecure.epayco.co https://checkout.epayco.co https://new-checkout.epayco.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; report-uri /api/csp-reporte"
+        },
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+        { "key": "X-Frame-Options", "value": "DENY" },
+        { "key": "Permissions-Policy", "value": "microphone=(), geolocation=()" }
+      ]
+    }
   ]
 }

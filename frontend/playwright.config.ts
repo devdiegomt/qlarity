@@ -96,6 +96,12 @@ export default defineConfig({
 
   use: {
     baseURL: 'http://localhost:5173',
+    // El build de producción (E2E_PRODUCCION=1) registra el service worker de
+    // la PWA. Con él activo, en WebKit `page.route` no ve las peticiones que
+    // pasan por el worker: el sustituto de ePayco y la API caída simulada no se
+    // aplicaban y esas pruebas fallaban sólo en Safari. Lo que prueban estas
+    // pruebas no depende del worker.
+    serviceWorkers: 'block',
     trace: 'retain-on-failure',
   },
 
@@ -110,11 +116,15 @@ export default defineConfig({
     { name: 'safari-móvil', use: { ...devices['iPhone 13'] } },
   ].filter((p) => corre(p.name)),
 
+  // Con E2E_PRODUCCION=1 las pruebas corren sobre el build de producción
+  // (`vite preview`) con las cabeceras de vercel.json, CSP incluida: una regla
+  // que bloquee algo que el panel necesita rompe las pruebas, no a los usuarios.
+  // Así corre CI.
   webServer: {
-    command: 'npm run dev',
+    command: process.env.E2E_PRODUCCION ? 'npm run build && npx vite preview --strictPort' : 'npm run dev',
     url: 'http://localhost:5173',
     reuseExistingServer: !process.env.CI,
-    timeout: 60_000,
+    timeout: process.env.E2E_PRODUCCION ? 180_000 : 60_000,
     env: {
       // Directo al backend, sin el proxy de Vite: ver arriba.
       VITE_API_URL: 'http://localhost:3000/api',

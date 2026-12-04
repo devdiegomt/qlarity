@@ -163,6 +163,9 @@ jobs:
         working-directory: frontend
         env:
           NAVEGADORES: ${{ matrix.navegador }}
+          # Sobre el build de producción, con la CSP de vercel.json: una regla
+          # que bloquee algo que el panel necesita rompe esto, no a los usuarios.
+          E2E_PRODUCCION: '1'
         run: npm run e2e
 
       # Cuando la suite falla, lo que hace falta no es el fallo de Playwright
