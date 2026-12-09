@@ -46,7 +46,8 @@ import * as db from '../../shared/db';
 import logger from '../../shared/utils/logger';
 import { AppError } from '../../shared/middleware/errorHandler';
 import { getPlans } from '../../shared/middleware/planLimits';
-import { COLUMNAS_SUSCRIPCION, hoyEn, precioConDescuento, type FilaSuscripcion } from '../../shared/middleware/suscripcion';
+import { COLUMNAS_SUSCRIPCION, hoyEn, type FilaSuscripcion } from '../../shared/middleware/suscripcion';
+import { ACCIONES_CON_PAGO, opcionPara, situacionDe, sumarDias, type Accion } from './opciones';
 import {
   URL_VALIDACION,
   epaycoConfigurado,
@@ -67,6 +68,8 @@ interface FilaPago {
   tenant_id: string;
   referencia: string;
   plan: string;
+  tipo: 'mensualidad' | 'mejora';
+  plan_anterior: string | null;
   monto: number;
   estado: EstadoPago;
   prueba: boolean;
@@ -75,7 +78,7 @@ interface FilaPago {
   cubre_hasta: string | null;
 }
 
-const COLUMNAS_PAGO = `id, tenant_id, referencia, plan, monto, estado, prueba, ref_payco,
+const COLUMNAS_PAGO = `id, tenant_id, referencia, plan, tipo, plan_anterior, monto, estado, prueba, ref_payco,
   to_char(cubre_desde, 'YYYY-MM-DD') AS cubre_desde, to_char(cubre_hasta, 'YYYY-MM-DD') AS cubre_hasta`;
 
 /** Referencia corta, única y sin datos del lavadero: viaja a ePayco como factura. */
@@ -109,20 +112,22 @@ export async function crearCheckout(req: Request) {
   const plan = (await getPlans())[planId];
   if (!plan || !plan.is_active || plan.price_monthly <= 0) throw new AppError('Ese plan no está disponible', 400);
 
-  const { rows } = await db.query<FilaSuscripcion & { name: string; email: string | null }>(
-    `SELECT name, email, ${COLUMNAS_SUSCRIPCION} FROM tenants WHERE id = $1`,
-    [req.tenantId],
-  );
-  const tenant = rows[0];
+  const situacion = await situacionDe(req.tenantId!);
+  const tenant = situacion.tenant;
   if (!tenant) throw new AppError('Lavadero no encontrado', 404);
+
+  // Lo que se puede hacer con ese plan hoy lo decide opciones.ts: el panel
+  // muestra lo mismo, pero el navegador no manda.
+  const opcion = opcionPara(situacion, plan.id);
+  if (!ACCIONES_CON_PAGO.has(opcion.accion)) throw new AppError(MOTIVO_SIN_PAGO[opcion.accion], 409);
+  const tipo = opcion.accion === 'mejorar' ? 'mejora' : 'mensualidad';
 
   // Pagar un plan más chico de lo que se usa dejaría al lavadero por encima de
   // sus límites con el plan ya cobrado. Se avisa antes de cobrar.
   await verificarQueCabe(req.tenantId!, plan);
 
-  // price_monthly está en centavos; ePayco cobra en pesos.
   const verificacion = montoDeVerificacion(req.tenantId);
-  const monto = verificacion ?? Math.round(precioConDescuento(plan.price_monthly, tenant) / 100);
+  const monto = verificacion ?? opcion.monto!;
   if (verificacion !== null) {
     logger.warn({ tenantId: req.tenantId, monto }, 'Pago de verificación (EPAYCO_VERIFICACION_TENANT): quitar la variable al terminar');
   }
@@ -130,16 +135,19 @@ export async function crearCheckout(req: Request) {
   const prueba = epaycoEnPruebas();
 
   await db.query(
-    `INSERT INTO pagos_suscripcion (tenant_id, referencia, plan, monto, prueba, creado_por)
-     VALUES ($1, $2, $3, $4, $5, $6)`,
-    [req.tenantId, referencia, plan.id, monto, prueba, req.user?.id ?? null],
+    `INSERT INTO pagos_suscripcion (tenant_id, referencia, plan, tipo, plan_anterior, monto, prueba, creado_por)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [req.tenantId, referencia, plan.id, tipo, tipo === 'mejora' ? situacion.plan : null, monto, prueba, req.user?.id ?? null],
   );
 
   let sessionId: string;
   try {
     sessionId = await crearSesion({
       name: `Qlarity ${plan.name}`,
-      description: `Mensualidad de Qlarity, plan ${plan.name}${verificacion !== null ? ' (verificación)' : ''}`,
+      description:
+        (tipo === 'mejora'
+          ? `Cambio a Qlarity ${plan.name} por ${opcion.dias} ${opcion.dias === 1 ? 'día' : 'días'}`
+          : `Mensualidad de Qlarity, plan ${plan.name}`) + (verificacion !== null ? ' (verificación)' : ''),
       amount: monto,
       invoice: referencia,
       response: `${urlPanel()}/plan/pago`,
@@ -158,9 +166,49 @@ export async function crearCheckout(req: Request) {
     referencia,
     monto,
     prueba,
+    tipo,
     // Lo que recibe ePayco.checkout.configure(...) de checkout-v2.js.
     checkout: { sessionId, test: prueba },
   };
+}
+
+/** Por qué no se cobra, cuando la opción de ese plan no es un pago. */
+const MOTIVO_SIN_PAGO: Record<Accion, string> = {
+  pagar_mes: '',
+  renovar: '',
+  adelantar: '',
+  mejorar: '',
+  tope: `Ya tienes pagados los próximos meses. Podrás adelantar otro más cerca de la fecha.`,
+  programar: 'Bajar de plan no se paga: se programa para cuando termine lo que ya pagaste.',
+  programado: 'Ese cambio ya está programado. Lo pagas cuando falten pocos días para el vencimiento.',
+  mantener: 'Ya tienes este plan pagado. Si quieres quedarte en él, cancela el cambio programado.',
+};
+
+export const esquemaProgramar = esquemaCheckout;
+
+/** Bajar de plan: no se cobra, se programa para el día siguiente al último pagado. */
+export async function programarCambio(req: Request): Promise<{ plan: string; desde: string }> {
+  const { plan: planId } = req.body as z.infer<typeof esquemaProgramar>;
+  const plan = (await getPlans())[planId];
+  if (!plan || !plan.is_active || plan.price_monthly <= 0) throw new AppError('Ese plan no está disponible', 400);
+  const situacion = await situacionDe(req.tenantId!);
+  const opcion = opcionPara(situacion, plan.id);
+  if (opcion.accion !== 'programar') {
+    throw new AppError('Ese cambio no se programa: se paga desde Configuración → Plan.', 409);
+  }
+  // Se avisa ahora, no el día del cambio: si no cabe, que lo ajuste antes.
+  await verificarQueCabe(req.tenantId!, plan);
+  await db.query('UPDATE tenants SET plan_programado = $2, plan_programado_desde = $3 WHERE id = $1', [
+    req.tenantId,
+    plan.id,
+    opcion.desde,
+  ]);
+  logger.info({ tenantId: req.tenantId, plan: plan.id, desde: opcion.desde }, 'Cambio de plan programado');
+  return { plan: plan.id, desde: opcion.desde! };
+}
+
+export async function cancelarCambio(tenantId: string): Promise<void> {
+  await db.query('UPDATE tenants SET plan_programado = NULL, plan_programado_desde = NULL WHERE id = $1', [tenantId]);
 }
 
 /** Lo que llega de ePayco, por la confirmación o por la consulta. */
@@ -277,12 +325,29 @@ export async function procesarConfirmacion(d: DatosEpayco, tenantId: string): Pr
 }
 
 async function aceptar(pago: FilaPago, datos: Array<string | number | null>): Promise<void> {
-  const { rows } = await db.query<FilaSuscripcion>(
-    `SELECT ${COLUMNAS_SUSCRIPCION} FROM tenants WHERE id = $1 FOR UPDATE`,
+  const { rows } = await db.query<FilaSuscripcion & { plan: string; plan_programado: string | null }>(
+    `SELECT plan, plan_programado, ${COLUMNAS_SUSCRIPCION} FROM tenants WHERE id = $1 FOR UPDATE`,
     [pago.tenant_id],
   );
   const t = rows[0];
   const hoy = hoyEn(t.timezone);
+
+  if (pago.tipo === 'mejora') {
+    // Subir de plan: ya, y hasta donde estaba pagado. La fecha no se mueve.
+    const hasta = t.pagado_hasta ? String(t.pagado_hasta).slice(0, 10) : hoy;
+    await db.query(
+      `UPDATE pagos_suscripcion SET estado = 'aceptado', ref_payco = $2, transaccion = $3, codigo = $4, motivo = $5,
+              metodo = $6, cubre_desde = $7, cubre_hasta = $8, updated_at = NOW() WHERE id = $1 AND tenant_id = $9`,
+      [pago.id, ...datos, hoy, hasta, pago.tenant_id],
+    );
+    await db.query(
+      `UPDATE tenants SET plan = $2, plan_programado = NULL, plan_programado_desde = NULL WHERE id = $1`,
+      [pago.tenant_id, pago.plan],
+    );
+    logger.info({ referencia: pago.referencia, plan: pago.plan, hasta }, 'Cambio de plan pagado con ePayco');
+    return;
+  }
+
   const candidatos = [hoy];
   if (t.pagado_hasta) candidatos.push(sumarDias(String(t.pagado_hasta).slice(0, 10), 1));
   if (t.subscription_status === 'trial' && t.trial_ends_at) {
@@ -301,10 +366,22 @@ async function aceptar(pago: FilaPago, datos: Array<string | number | null>): Pr
             metodo = $6, cubre_desde = $7, cubre_hasta = $8, updated_at = NOW() WHERE id = $1 AND tenant_id = $9`,
     [pago.id, ...datos, desde, hasta, pago.tenant_id],
   );
-  await db.query(
-    `UPDATE tenants SET subscription_status = 'active', plan = $2, pagado_hasta = $3 WHERE id = $1`,
-    [pago.tenant_id, pago.plan, hasta],
-  );
+  // El plan pagado rige desde que empieza su mes. Si ese mes es hoy, ya; si
+  // es más adelante (se renovó o adelantó antes del vencimiento, o se pagó en
+  // la prueba), sigue el que tiene y el pagado queda programado.
+  if (desde <= hoy || pago.plan === t.plan) {
+    await db.query(
+      `UPDATE tenants SET subscription_status = 'active', plan = $2, pagado_hasta = $3,
+              plan_programado = NULL, plan_programado_desde = NULL WHERE id = $1`,
+      [pago.tenant_id, pago.plan, hasta],
+    );
+  } else {
+    await db.query(
+      `UPDATE tenants SET subscription_status = 'active', pagado_hasta = $2,
+              plan_programado = $3, plan_programado_desde = $4 WHERE id = $1`,
+      [pago.tenant_id, hasta, pago.plan, desde],
+    );
+  }
   logger.info({ referencia: pago.referencia, desde, hasta, plan: pago.plan }, 'Mensualidad pagada con ePayco');
 }
 
@@ -316,7 +393,12 @@ async function reversar(pago: FilaPago, datos: Array<string | number | null>): P
       WHERE id = $1 AND tenant_id = $6`,
     [pago.id, ...datos.slice(0, 4), pago.tenant_id],
   );
-  if (pago.cubre_desde && pago.cubre_hasta) {
+  if (pago.tipo === 'mejora') {
+    // La mejora no movió la fecha: lo que se deshace es el plan.
+    if (pago.plan_anterior) {
+      await db.query('UPDATE tenants SET plan = $2 WHERE id = $1 AND plan = $3', [pago.tenant_id, pago.plan_anterior, pago.plan]);
+    }
+  } else if (pago.cubre_desde && pago.cubre_hasta) {
     await db.query(
       `UPDATE tenants SET pagado_hasta = pagado_hasta - (($3::date - $2::date) + 1) WHERE id = $1 AND pagado_hasta IS NOT NULL`,
       [pago.tenant_id, pago.cubre_desde, pago.cubre_hasta],
@@ -325,11 +407,6 @@ async function reversar(pago: FilaPago, datos: Array<string | number | null>): P
   logger.warn({ referencia: pago.referencia }, 'Pago de mensualidad reversado en ePayco');
 }
 
-function sumarDias(fecha: string, dias: number): string {
-  const d = new Date(fecha + 'T12:00:00Z');
-  d.setUTCDate(d.getUTCDate() + dias);
-  return d.toISOString().slice(0, 10);
-}
 
 /**
  * Al volver del checkout: si el pago sigue pendiente, se pregunta a ePayco y se
@@ -386,7 +463,7 @@ export async function verificar(
 
 export async function listarPagos(tenantId: string): Promise<unknown[]> {
   const { rows } = await db.query(
-    `SELECT p.referencia, p.plan, pl.name AS plan_nombre, p.monto, p.estado, p.prueba, p.metodo, p.motivo,
+    `SELECT p.referencia, p.plan, pl.name AS plan_nombre, p.tipo, p.monto, p.estado, p.prueba, p.metodo, p.motivo,
             to_char(p.cubre_desde, 'YYYY-MM-DD') AS cubre_desde, to_char(p.cubre_hasta, 'YYYY-MM-DD') AS cubre_hasta,
             p.created_at
        FROM pagos_suscripcion p JOIN plans pl ON pl.id = p.plan

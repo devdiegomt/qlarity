@@ -14,7 +14,18 @@ import { authenticate, authorize, requireTenant } from '../../shared/middleware/
 import { abrirContextoResolviendo } from '../../shared/middleware/rls';
 import { validate } from '../../shared/middleware/validate';
 import { asyncHandler } from '../../shared/utils/asyncHandler';
-import { crearCheckout, esquemaCheckout, listarPagos, procesarConfirmacion, verificar, type DatosEpayco } from './suscripcion';
+import {
+  cancelarCambio,
+  crearCheckout,
+  esquemaCheckout,
+  esquemaProgramar,
+  listarPagos,
+  procesarConfirmacion,
+  programarCambio,
+  verificar,
+  type DatosEpayco,
+} from './suscripcion';
+import { DIAS_PARA_RENOVAR, MESES_DE_ADELANTO, opciones, situacionDe } from './opciones';
 
 export const suscripcionRoutes = Router();
 suscripcionRoutes.use(authenticate, requireTenant);
@@ -25,6 +36,41 @@ suscripcionRoutes.post(
   validate(esquemaCheckout),
   asyncHandler(async (req: Request, res: Response) => {
     res.status(201).json(await crearCheckout(req));
+  }),
+);
+
+// Qué se puede hacer con cada plan hoy (opciones.ts). El panel muestra esto.
+suscripcionRoutes.get(
+  '/opciones',
+  asyncHandler(async (req: Request, res: Response) => {
+    const s = await situacionDe(req.tenantId!);
+    res.json({
+      hoy: s.hoy,
+      plan: s.plan,
+      pagadoHasta: s.pagadoHasta,
+      programado: s.programado,
+      diasParaRenovar: DIAS_PARA_RENOVAR,
+      mesesDeAdelanto: MESES_DE_ADELANTO,
+      opciones: opciones(s),
+    });
+  }),
+);
+
+suscripcionRoutes.post(
+  '/programar',
+  authorize('admin'),
+  validate(esquemaProgramar),
+  asyncHandler(async (req: Request, res: Response) => {
+    res.json(await programarCambio(req));
+  }),
+);
+
+suscripcionRoutes.delete(
+  '/programado',
+  authorize('admin'),
+  asyncHandler(async (req: Request, res: Response) => {
+    await cancelarCambio(req.tenantId!);
+    res.status(204).end();
   }),
 );
 

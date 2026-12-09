@@ -13,6 +13,7 @@ import * as db from './index';
 import logger from '../utils/logger';
 import { conBypassRlsFueraDePeticion } from '../middleware/rls';
 import { sendAppointmentReminders } from '../../modules/whatsapp/notifications';
+import { aplicarCambiosProgramados } from '../../modules/suscripcion/opciones';
 import {
   purgarMensajesViejos,
   anonimizarClientesInactivos,
@@ -167,6 +168,13 @@ export function initCronJobs(): void {
   );
   programar('purgarAuditoriaVieja', 24 * HORA, () =>
     conBypassRlsFueraDePeticion(() => purgarAuditoriaVieja()),
+  );
+
+  // Bajar de plan queda programado para el fin de lo pagado (suscripcion/
+  // opciones.ts). Cada hora alcanza: el día del cambio se cuenta en la zona del
+  // lavadero, y al mirar sus opciones o pagar ya se aplica para él.
+  programar('aplicarCambiosProgramados', HORA, () =>
+    conBypassRlsFueraDePeticion(() => aplicarCambiosProgramados()),
   );
 
   // Ejecutar limpieza al inicio
