@@ -2,13 +2,13 @@ import PaquetesTiquetera from '../components/PaquetesTiquetera';
 import { useState, useEffect, useCallback, type HTMLInputTypeAttribute, type ReactNode } from 'react';
 import { Check, Clock, Copy, Download, ExternalLink, Gem, Minus, Sparkles, Store, Users, X, type LucideIcon } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
-import { CONTACTO_VENTAS, useSuscripcion, type Metrica, type PlanOfrecido, type Suscripcion } from '../lib/suscripcion';
+import { CONTACTO_VENTAS, olvidarSuscripcion, useSuscripcion, type Metrica, type PlanOfrecido, type Suscripcion } from '../lib/suscripcion';
 import { pagarMensualidad } from '../lib/epayco';
 import { fechaCorta } from '../lib/fechas';
 import { api, descargar } from '../lib/api';
 import { useAuth } from '../hooks/useAuth';
 import { formatCOP } from '../lib/format';
-import { useToast } from '../components/ui';
+import { ConfirmDialog, useToast } from '../components/ui';
 import type { UserRole } from '../types';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -761,16 +761,29 @@ const ESTADO: Record<'trial' | 'active' | 'suspended', string> = {
   suspended: 'Suspendido',
 };
 
-/** El precio de un plan con el descuento del lavadero, igual que lo calcula el servidor. */
-function precioPara(p: PlanOfrecido, sub: Suscripcion['subscription']): number {
-  if (!sub.discountPct) return p.priceMonthly;
-  if (sub.discountUntil && new Date(sub.discountUntil + 'T23:59:59') < new Date()) return p.priceMonthly;
-  return Math.round((p.priceMonthly * (100 - sub.discountPct)) / 100);
+/** Lo que el servidor dice que se puede hacer con cada plan hoy (suscripcion/opciones.ts). */
+type AccionPlan = 'pagar_mes' | 'renovar' | 'adelantar' | 'tope' | 'mejorar' | 'programar' | 'programado' | 'mantener';
+interface OpcionPlan {
+  plan: string;
+  accion: AccionPlan;
+  /** En pesos. */
+  monto: number | null;
+  dias?: number;
+  desde?: string;
+  hastaQuedaria?: string;
+}
+interface OpcionesPlan {
+  plan: string;
+  pagadoHasta: string | null;
+  programado: { plan: string; desde: string } | null;
+  diasParaRenovar: number;
+  opciones: OpcionPlan[];
 }
 
 interface PagoHecho {
   referencia: string;
   plan_nombre: string;
+  tipo?: 'mensualidad' | 'mejora';
   monto: number;
   estado: 'pendiente' | 'aceptado' | 'rechazado' | 'reversado';
   prueba: boolean;
@@ -793,9 +806,15 @@ function PlanTab() {
   const toast = useToast();
   const [abriendo, setAbriendo] = useState<string | null>(null);
   const [pagos, setPagos] = useState<PagoHecho[]>([]);
+  const [opciones, setOpciones] = useState<OpcionesPlan | null>(null);
+  const [aProgramar, setAProgramar] = useState<OpcionPlan | null>(null);
+  const cargarOpciones = useCallback(() => {
+    api<OpcionesPlan>('/suscripcion/opciones').then(setOpciones).catch(() => setOpciones(null));
+  }, []);
   useEffect(() => {
     api<PagoHecho[]>('/suscripcion/pagos').then(setPagos).catch(() => setPagos([]));
-  }, []);
+    cargarOpciones();
+  }, [cargarOpciones]);
   if (!s) return <div className="h-48 bg-white border border-gray-100 rounded-xl animate-pulse" />;
 
   const { plan, subscription: sub, usage, availablePlans } = s;
@@ -806,6 +825,30 @@ function PlanTab() {
   const pagar = (planId: string) => {
     setAbriendo(planId);
     pagarMensualidad(planId)
+      .catch((err: Error) => toast.error(err.message))
+      .finally(() => setAbriendo(null));
+  };
+  const nombreDe = (id: string) => availablePlans.find((p) => p.id === id)?.name ?? id;
+  const programar = (o: OpcionPlan) => {
+    setAProgramar(null);
+    setAbriendo(o.plan);
+    api('/suscripcion/programar', { method: 'POST', body: { plan: o.plan } })
+      .then(() => {
+        toast.success(`Listo: pasas a ${nombreDe(o.plan)} el ${fechaCorta(o.desde!)}.`);
+        olvidarSuscripcion();
+        cargarOpciones();
+      })
+      .catch((err: Error) => toast.error(err.message))
+      .finally(() => setAbriendo(null));
+  };
+  const mantener = (planId: string) => {
+    setAbriendo(planId);
+    api('/suscripcion/programado', { method: 'DELETE' })
+      .then(() => {
+        toast.success(`Te quedas en ${nombreDe(planId)}.`);
+        olvidarSuscripcion();
+        cargarOpciones();
+      })
       .catch((err: Error) => toast.error(err.message))
       .finally(() => setAbriendo(null));
   };
@@ -877,6 +920,13 @@ function PlanTab() {
           )}
         </div>
 
+        {opciones?.programado && (
+          <p className="text-sm text-gray-700 bg-brand-50 border border-brand-100 rounded-lg px-3 py-2">
+            El <strong>{fechaCorta(opciones.programado.desde)}</strong> pasas a{' '}
+            <strong>{nombreDe(opciones.programado.plan)}</strong>. Hasta entonces sigues con {plan.name}.
+          </p>
+        )}
+
         <div className="space-y-3 pt-1">
           <Uso label="Operarios" m={usage.operators} />
           <Uso label="Bahías" m={usage.bays} />
@@ -911,17 +961,18 @@ function PlanTab() {
                 <Incluye si={p.billing}>Facturación electrónica (con tu cuenta de Alegra)</Incluye>
                 {p.whatsapp && <Pronto>Bot de WhatsApp: pronto, sin costo extra</Pronto>}
               </ul>
-              {puedePagar && (
-                <button
-                  type="button"
-                  onClick={() => pagar(p.id)}
-                  disabled={abriendo !== null}
-                  className={`w-full py-2.5 rounded-lg text-sm font-semibold transition disabled:opacity-60 ${
-                    p.id === plan.id ? 'bg-brand-600 hover:bg-brand-700 text-white' : 'border border-gray-200 text-gray-900 hover:border-gray-300'
-                  }`}
-                >
-                  {abriendo === p.id ? 'Abriendo el pago…' : `${p.id === plan.id ? 'Pagar' : 'Cambiar y pagar'} 1 mes · ${formatCOP(precioPara(p, sub))}`}
-                </button>
+              {puedePagar && opciones && (
+                <AccionDelPlan
+                  opcion={opciones.opciones.find((o) => o.plan === p.id)}
+                  esActual={p.id === plan.id}
+                  nombreActual={plan.name}
+                  pagadoHasta={opciones.pagadoHasta}
+                  ocupado={abriendo !== null}
+                  abriendo={abriendo === p.id}
+                  onPagar={() => pagar(p.id)}
+                  onProgramar={(o) => setAProgramar(o)}
+                  onMantener={() => mantener(p.id)}
+                />
               )}
             </div>
           ))}
@@ -929,7 +980,8 @@ function PlanTab() {
         {puedePagar ? (
           <p className="text-sm text-gray-500">
             Pagas mes a mes con ePayco: tarjeta, PSE, Nequi, Daviplata o efectivo. Sin permanencia: si no pagas el
-            siguiente mes, no se cobra nada.
+            siguiente mes, no se cobra nada. Subir de plan cobra sólo la diferencia por los días que faltan; bajar no
+            cobra nada y rige cuando termina lo que ya pagaste.
             {sub.payments.test && <strong className="block mt-1 text-brand-800">Modo de prueba: los pagos no son reales.</strong>}
           </p>
         ) : sub.payments.enabled ? (
@@ -949,6 +1001,16 @@ function PlanTab() {
         )}
       </section>
 
+      {aProgramar && (
+        <ConfirmDialog
+          title={`¿Pasar a ${nombreDe(aProgramar.plan)}?`}
+          message={`No se cobra nada. Sigues con ${plan.name} hasta el ${fechaCorta(opciones?.pagadoHasta ?? aProgramar.desde!)} y desde el ${fechaCorta(aProgramar.desde!)} tu plan es ${nombreDe(aProgramar.plan)}. Puedes cancelar el cambio antes de esa fecha.`}
+          confirmLabel="Programar el cambio"
+          onConfirm={() => programar(aProgramar)}
+          onCancel={() => setAProgramar(null)}
+        />
+      )}
+
       {user?.role === 'admin' && <TusDatos />}
 
       {pagos.length > 0 && (
@@ -957,7 +1019,7 @@ function PlanTab() {
           <ul className="bg-white rounded-xl border border-gray-100 divide-y divide-gray-100">
             {pagos.map((p) => (
               <li key={p.referencia} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-sm">
-                <span className="font-semibold text-gray-900">{p.plan_nombre}</span>
+                <span className="font-semibold text-gray-900">{p.tipo === 'mejora' ? `Cambio a ${p.plan_nombre}` : p.plan_nombre}</span>
                 <span className="cifra text-gray-900">{formatCOP(p.monto * 100)}</span>
                 <span className="text-gray-500 flex-1 min-w-[10rem]">
                   {p.cubre_desde && p.cubre_hasta
@@ -974,6 +1036,98 @@ function PlanTab() {
       )}
     </div>
   );
+}
+
+/** El botón (o el aviso) de cada plan, según lo que dice el servidor. */
+function AccionDelPlan({
+  opcion,
+  esActual,
+  nombreActual,
+  pagadoHasta,
+  ocupado,
+  abriendo,
+  onPagar,
+  onProgramar,
+  onMantener,
+}: {
+  opcion: OpcionPlan | undefined;
+  esActual: boolean;
+  nombreActual: string;
+  pagadoHasta: string | null;
+  ocupado: boolean;
+  abriendo: boolean;
+  onPagar(): void;
+  onProgramar(o: OpcionPlan): void;
+  onMantener(): void;
+}) {
+  if (!opcion) return null;
+  const precio = (pesos: number | null) => formatCOP((pesos ?? 0) * 100);
+  const principal = 'w-full py-2.5 rounded-lg text-sm font-semibold transition disabled:opacity-60';
+  const relleno = `${principal} bg-brand-600 hover:bg-brand-700 text-white`;
+  const borde = `${principal} border border-gray-200 text-gray-900 hover:border-gray-300`;
+  const nota = (texto: string) => <p className="text-xs text-gray-500 mt-1.5">{texto}</p>;
+  const cargando = 'Abriendo el pago…';
+
+  switch (opcion.accion) {
+    case 'pagar_mes':
+      return (
+        <button type="button" onClick={onPagar} disabled={ocupado} className={esActual ? relleno : borde}>
+          {abriendo ? cargando : `${esActual ? 'Pagar' : 'Cambiar y pagar'} 1 mes · ${precio(opcion.monto)}`}
+        </button>
+      );
+    case 'renovar':
+      return (
+        <div>
+          <button type="button" onClick={onPagar} disabled={ocupado} className={relleno}>
+            {abriendo ? cargando : `Pagar el próximo mes · ${precio(opcion.monto)}`}
+          </button>
+          {opcion.hastaQuedaria && nota(`Quedas al día hasta el ${fechaCorta(opcion.hastaQuedaria)}.`)}
+        </div>
+      );
+    case 'adelantar':
+      return (
+        <div>
+          <p className="text-sm text-gray-700">{pagadoHasta ? `Al día hasta el ${fechaCorta(pagadoHasta)}.` : 'Al día.'}</p>
+          <button
+            type="button"
+            onClick={onPagar}
+            disabled={ocupado}
+            className="mt-1 text-sm font-semibold text-brand-700 underline underline-offset-2 disabled:opacity-60"
+          >
+            {abriendo ? cargando : `Adelantar un mes · ${precio(opcion.monto)}`}
+          </button>
+          {opcion.hastaQuedaria && nota(`Quedarías al día hasta el ${fechaCorta(opcion.hastaQuedaria)}.`)}
+        </div>
+      );
+    case 'tope':
+      return <p className="text-sm text-gray-700">{pagadoHasta ? `Al día hasta el ${fechaCorta(pagadoHasta)}.` : 'Al día.'} Tienes pagados los próximos meses.</p>;
+    case 'mejorar':
+      return (
+        <div>
+          <button type="button" onClick={onPagar} disabled={ocupado} className={borde}>
+            {abriendo ? cargando : `Cambiar ya · ${precio(opcion.monto)}`}
+          </button>
+          {nota(`Pagas la diferencia por ${opcion.dias} ${opcion.dias === 1 ? 'día' : 'días'}; tu fecha de pago no cambia.`)}
+        </div>
+      );
+    case 'programar':
+      return (
+        <div>
+          <button type="button" onClick={() => onProgramar(opcion)} disabled={ocupado} className={borde}>
+            {`Cambiar desde el ${fechaCorta(opcion.desde!)}`}
+          </button>
+          {nota(`Sin costo: sigues con ${nombreActual} hasta que termine lo que ya pagaste.`)}
+        </div>
+      );
+    case 'programado':
+      return <p className="text-sm text-gray-700">Pasas a este plan el {fechaCorta(opcion.desde!)}.</p>;
+    case 'mantener':
+      return (
+        <button type="button" onClick={onMantener} disabled={ocupado} className={borde}>
+          {abriendo ? 'Guardando…' : `Quedarme en ${nombreActual}`}
+        </button>
+      );
+  }
 }
 
 function Uso({ label, m }: { label: string; m: Metrica }) {
