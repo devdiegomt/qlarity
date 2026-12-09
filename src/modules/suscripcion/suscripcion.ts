@@ -89,7 +89,7 @@ export function nuevaReferencia(): string {
 const sinBarra = (u: string) => u.replace(/\/+$/, '');
 
 /** Dónde vuelve el cliente: el panel. PANEL_URL, o el primer origen de CORS. */
-function urlPanel(): string {
+export function urlPanel(): string {
   const panel = process.env.PANEL_URL ?? (process.env.CORS_ORIGIN ?? 'http://localhost:5173').split(',')[0];
   return sinBarra(panel.trim());
 }
@@ -98,8 +98,10 @@ function urlPanel(): string {
  * Dónde confirma ePayco: esta API. API_URL_PUBLICA, o la dirección por la que
  * llegó la petición (en Render, `x-forwarded-proto` dice que es https).
  */
-function urlApi(req: Request): string {
+export function urlApi(req?: Request): string {
   if (process.env.API_URL_PUBLICA) return sinBarra(process.env.API_URL_PUBLICA.trim());
+  // Fuera de una petición (el cobro automático) no hay de dónde sacarla.
+  if (!req) return sinBarra((process.env.RENDER_EXTERNAL_URL ?? `http://localhost:${process.env.PORT ?? 3000}`).trim());
   const proto = String(req.headers['x-forwarded-proto'] ?? req.protocol).split(',')[0].trim();
   return `${proto}://${req.get('host')}`;
 }
@@ -382,6 +384,12 @@ async function aceptar(pago: FilaPago, datos: Array<string | number | null>): Pr
       [pago.tenant_id, hasta, pago.plan, desde],
     );
   }
+  // Un periodo pagado (a mano o automático) deja la tarjeta guardada lista
+  // para el próximo: sin intentos fallidos pendientes.
+  await db.query(
+    `UPDATE tarjetas_suscripcion SET intentos = 0, ultimo_error = NULL, updated_at = NOW() WHERE tenant_id = $1`,
+    [pago.tenant_id],
+  );
   logger.info({ referencia: pago.referencia, desde, hasta, plan: pago.plan }, 'Mensualidad pagada con ePayco');
 }
 
@@ -436,6 +444,20 @@ export async function verificar(
   if (yaSabido.estado && yaSabido.estado !== 'pendiente') return yaSabido;
   if (!refPayco) return yaSabido;
 
+  const r = await consultarEnEpayco(tenantId, refPayco);
+  return r.referencia ? r : yaSabido;
+}
+
+/**
+ * Pregunta a ePayco por una transacción (por su ref_payco) y, si es de un pago
+ * pendiente de este lavadero, la procesa con las mismas reglas que una
+ * confirmación (firma incluida). Lo usan la vuelta del checkout y el cobro
+ * automático. Si ePayco no responde, no cambia nada: la confirmación llegará.
+ */
+export async function consultarEnEpayco(
+  tenantId: string,
+  refPayco: string,
+): Promise<{ referencia: string | null; estado: EstadoPago | null }> {
   let datos: DatosEpayco | null = null;
   try {
     const r = await fetch(URL_VALIDACION + encodeURIComponent(refPayco), { signal: AbortSignal.timeout(8_000) });
@@ -446,7 +468,7 @@ export async function verificar(
   } catch (err) {
     logger.warn({ err, refPayco }, 'No se pudo consultar el pago en ePayco');
   }
-  if (!datos) return yaSabido;
+  if (!datos) return { referencia: null, estado: null };
 
   const referencia = String(datos.x_id_invoice ?? datos.x_extra1 ?? '').trim();
   // Un pago de otro lavadero no aparece: no se puede verificar ajeno.
@@ -454,7 +476,7 @@ export async function verificar(
     'SELECT estado FROM pagos_suscripcion WHERE referencia = $1 AND tenant_id = $2',
     [referencia, tenantId],
   );
-  if (!rows[0]) return yaSabido;
+  if (!rows[0]) return { referencia: null, estado: null };
   if (rows[0].estado !== 'pendiente') return { referencia, estado: rows[0].estado };
 
   const r = await procesarConfirmacion(datos, tenantId);
@@ -463,7 +485,7 @@ export async function verificar(
 
 export async function listarPagos(tenantId: string): Promise<unknown[]> {
   const { rows } = await db.query(
-    `SELECT p.referencia, p.plan, pl.name AS plan_nombre, p.tipo, p.monto, p.estado, p.prueba, p.metodo, p.motivo,
+    `SELECT p.referencia, p.plan, pl.name AS plan_nombre, p.tipo, p.automatico, p.monto, p.estado, p.prueba, p.metodo, p.motivo,
             to_char(p.cubre_desde, 'YYYY-MM-DD') AS cubre_desde, to_char(p.cubre_hasta, 'YYYY-MM-DD') AS cubre_hasta,
             p.created_at
        FROM pagos_suscripcion p JOIN plans pl ON pl.id = p.plan

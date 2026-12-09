@@ -273,7 +273,7 @@ ese dominio. Lo que pase **dentro** de la ventana de pago de ePayco
 | Directiva | Qué permite |
 |---|---|
 | `script-src` | El panel, Turnstile (`challenges.cloudflare.com`) y el checkout de ePayco |
-| `connect-src` | La API (por `/api` o directo a Render), Supabase (fotos) y los dominios que usa el checkout de ePayco |
+| `connect-src` | La API (por `/api` o directo a Render), Supabase (fotos), los dominios que usa el checkout de ePayco y `api.secure.payco.co` (donde la copia revisada de epayco.min.js manda la tarjeta cifrada para el pago automático) |
 | `frame-src` | Turnstile y la ventana de pago de ePayco |
 | `img-src` | El panel, `data:`/`blob:`, Supabase y el botón de ePayco |
 | `frame-ancestors 'none'` | Nadie puede meter el panel en un `<iframe>` (clickjacking) |
@@ -859,6 +859,33 @@ ocurre cada 15 minutos por usuario, y esas filas no tendrían `tenant_id` —se
 conoce después de autenticar—, así que quedarían invisibles en el único lector que
 hay. Auditar autenticación es otro problema, que se mira por IP y cruza tenants.
 Hoy lo que existe es el limitador por `email|IP` del login (§2).
+
+### Pago automático: la tarjeta no pasa por Qlarity
+
+El pago automático (`suscripcion/pagoAutomatico.ts`) guarda la tarjeta del
+lavadero en ePayco y cobra cada mes con el token:
+
+- **El número y el CVV no tocan el servidor de Qlarity.** Los campos de la
+  tarjeta no tienen `name` ni pasan por el estado de React. Los lee una
+  **copia revisada** de `epayco.min.js` (`frontend/public/vendor`), que los
+  cifra y los manda a `api.secure.payco.co`. La copia es la versión limpia
+  que ePayco publicó el 30 de noviembre de 2026, después del incidente del
+  29. `__tests__/tokenizador-revisado.test.ts` falla si cambia un byte o si
+  aparece otro dominio, `sendBeacon`, `fetch`, `eval` o cookies. Una versión
+  nueva se revisa entera antes de reemplazarla.
+- **La CSP** solo deja enviar a `api.secure.payco.co`, además de los dominios
+  que ya tenía.
+- **Lo que se guarda:** el token, cifrado con `ENCRYPTION_KEY`; el
+  `customerId`; la franquicia y la máscara (`************4242`); y los datos
+  del titular, cifrados, porque ePayco los pide en cada cobro. Además, quién
+  autorizó el cobro automático, cuándo y desde qué IP. La tabla
+  `tarjetas_suscripcion` tiene RLS por lavadero.
+- **Autorización explícita:** sin la casilla marcada, el servidor no guarda
+  nada (400). Quitar la tarjeta la borra de Qlarity y de ePayco, y se puede
+  hacer aunque la cuenta esté vencida.
+- **Sin cobros dobles:** el pago se registra antes de llamar a ePayco y con la
+  tarjeta bloqueada (`FOR UPDATE SKIP LOCKED`). Mientras haya un cobro
+  automático pendiente, no se intenta otro.
 
 ### Los logs no guardan datos personales de la URL
 

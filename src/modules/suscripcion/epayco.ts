@@ -117,24 +117,47 @@ export class ErrorSesionEpayco extends Error {}
  * su propio token: son pocos pagos al mes y así no se guarda nada entre
  * peticiones.
  */
-export async function crearSesion(datos: DatosSesion): Promise<string> {
-  if (simulado()) return `sesion-simulada-${datos.invoice}`;
+/** El token de Apify (`/login` con Basic PUBLIC_KEY:PRIVATE_KEY). Uno por operación: son pocas. */
+async function entrarApify(): Promise<{ base: string; token: string }> {
   const cred = credenciales();
   if (!cred) throw new ErrorSesionEpayco('sin credenciales');
   const base = urlApify();
-  const tiempo = () => AbortSignal.timeout(10_000);
-
   const login = await fetch(`${base}/login`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Basic ${Buffer.from(`${cred.publica}:${cred.privada}`).toString('base64')}`,
     },
-    signal: tiempo(),
+    signal: AbortSignal.timeout(10_000),
   });
   const cuerpoLogin = (await login.json().catch(() => null)) as { token?: string; bearer_token?: string } | null;
   const token = cuerpoLogin?.token ?? cuerpoLogin?.bearer_token;
   if (!login.ok || !token) throw new ErrorSesionEpayco(`login ${login.status}`);
+  return { base, token };
+}
+
+interface RespuestaApify {
+  success?: boolean;
+  textResponse?: string;
+  data?: Record<string, unknown> & { data?: Record<string, unknown> };
+}
+
+/** Una llamada a Apify con el token. Devuelve el cuerpo tal cual; quien llama decide si salió bien. */
+async function llamarApify(ruta: string, cuerpo: Record<string, unknown>): Promise<{ status: number; cuerpo: RespuestaApify | null }> {
+  const { base, token } = await entrarApify();
+  const r = await fetch(`${base}${ruta}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(cuerpo),
+    signal: AbortSignal.timeout(20_000),
+  });
+  return { status: r.status, cuerpo: (await r.json().catch(() => null)) as RespuestaApify | null };
+}
+
+export async function crearSesion(datos: DatosSesion): Promise<string> {
+  if (simulado()) return `sesion-simulada-${datos.invoice}`;
+  const { base, token } = await entrarApify();
+  const tiempo = () => AbortSignal.timeout(10_000);
 
   const r = await fetch(`${base}/payment/session/create`, {
     method: 'POST',
@@ -163,6 +186,129 @@ export async function crearSesion(datos: DatosSesion): Promise<string> {
     throw new ErrorSesionEpayco(`sesión ${r.status}: ${String(cuerpo?.textResponse ?? '').slice(0, 200)}`);
   }
   return sessionId;
+}
+
+// ─── Tarjeta guardada (pago automático) ─────────────────────────────────────
+//
+// La referencia de la API (colección «API Services ePayco Producción» que
+// publica api.epayco.co), carpeta «Subscripciones» y «Pagos → Tarjeta de
+// crédito»:
+//
+// - El navegador tokeniza la tarjeta con epayco.min.js: la tarjeta va cifrada
+//   a ePayco y a Qlarity sólo le llega el token. No se usa `/token/card`, que
+//   haría pasar el número por el servidor.
+// - `/token/customer` asocia ese token a un cliente y devuelve su customerId.
+// - `/subscriptions/customer` lista sus tarjetas (franquicia y máscara).
+// - `/payment/process` cobra con cardTokenId + customerId, sin el CVV, y
+//   confirma a urlConfirmation con la misma firma del checkout.
+// - `/subscription/token/card/delete` quita la tarjeta (franquicia, máscara,
+//   customerId).
+
+export interface Titular {
+  docType: string;
+  docNumber: string;
+  nombre: string;
+  apellido: string;
+  email: string;
+  celular: string;
+}
+
+export interface TarjetaEpayco {
+  franquicia: string | null;
+  mascara: string | null;
+}
+
+/** Asocia el token de la tarjeta a un cliente de ePayco. Devuelve su customerId. */
+export async function crearClienteConTarjeta(tokenTarjeta: string, t: Titular): Promise<string> {
+  if (simulado()) return `cliente-simulado-${tokenTarjeta}`;
+  const { status, cuerpo } = await llamarApify('/token/customer', {
+    docType: t.docType,
+    docNumber: t.docNumber,
+    name: sinTildes(t.nombre),
+    lastName: sinTildes(t.apellido),
+    email: t.email,
+    cellPhone: t.celular,
+    phone: t.celular,
+    requireCardToken: true,
+    cardTokenId: tokenTarjeta,
+  });
+  const id = (cuerpo?.data?.data as { customerId?: string } | undefined)?.customerId;
+  if (!cuerpo?.success || !id) throw new ErrorSesionEpayco(`cliente ${status}: ${String(cuerpo?.textResponse ?? '').slice(0, 200)}`);
+  return id;
+}
+
+/** La tarjeta del cliente (la predeterminada, o la última si ninguna lo es). */
+export async function tarjetaDelCliente(customerId: string): Promise<TarjetaEpayco> {
+  if (simulado()) return { franquicia: 'visa', mascara: '************4242' };
+  const { cuerpo } = await llamarApify('/subscriptions/customer', { customerId });
+  const tarjetas = ((cuerpo?.data?.data as { cards?: Array<{ franchise?: string; mask?: string; default?: boolean }> } | undefined)?.cards) ?? [];
+  const t = tarjetas.find((c) => c.default) ?? tarjetas[tarjetas.length - 1];
+  return { franquicia: t?.franchise ?? null, mascara: t?.mask ?? null };
+}
+
+export async function quitarTarjetaDelCliente(customerId: string, t: TarjetaEpayco): Promise<void> {
+  if (simulado() || !t.franquicia || !t.mascara) return;
+  const { status, cuerpo } = await llamarApify('/subscription/token/card/delete', {
+    franchise: t.franquicia,
+    mask: t.mascara,
+    customerId,
+  });
+  if (!cuerpo?.success) throw new ErrorSesionEpayco(`quitar tarjeta ${status}: ${String(cuerpo?.textResponse ?? '').slice(0, 200)}`);
+}
+
+export interface Cobro {
+  value: number;
+  invoice: string;
+  description: string;
+  urlConfirmation: string;
+  cardTokenId: string;
+  customerId: string;
+  titular: Titular;
+}
+
+export interface ResultadoCobro {
+  /** null si ePayco no llegó a crear la transacción. */
+  refPayco: string | null;
+  estado: EstadoPago;
+  motivo: string | null;
+}
+
+/** Cobra con la tarjeta guardada. El estado definitivo lo da la confirmación firmada. */
+export async function cobrarConTarjeta(c: Cobro): Promise<ResultadoCobro> {
+  if (simulado()) return { refPayco: `sim-${c.invoice}`, estado: 'pendiente', motivo: null };
+  const { status, cuerpo } = await llamarApify('/payment/process', {
+    value: String(c.value),
+    docType: c.titular.docType,
+    docNumber: c.titular.docNumber,
+    name: sinTildes(c.titular.nombre),
+    lastName: sinTildes(c.titular.apellido),
+    email: c.titular.email,
+    cellPhone: c.titular.celular,
+    phone: c.titular.celular,
+    currency: 'COP',
+    dues: '1',
+    invoice: c.invoice,
+    description: sinTildes(c.description),
+    urlConfirmation: c.urlConfirmation,
+    methodConfirmation: 'POST',
+    extra1: c.invoice,
+    cardTokenId: c.cardTokenId,
+    customerId: c.customerId,
+  });
+  const tx = ((cuerpo?.data as { transaction?: { data?: Record<string, unknown> } } | undefined)?.transaction?.data ??
+    (cuerpo?.data?.data as Record<string, unknown> | undefined)) as
+    | { ref_payco?: string | number; cod_respuesta?: number | string; respuesta?: string; estado?: string }
+    | undefined;
+  const refPayco = tx?.ref_payco != null ? String(tx.ref_payco) : null;
+  if (!refPayco) {
+    return { refPayco: null, estado: 'rechazado', motivo: `ePayco ${status}: ${String(cuerpo?.textResponse ?? 'sin respuesta').slice(0, 150)}` };
+  }
+  const codigo = Number(tx?.cod_respuesta);
+  return {
+    refPayco,
+    estado: Number.isFinite(codigo) ? estadoDeCodigo(codigo) : estadoDeConfirmacion({ x_response: tx?.estado }),
+    motivo: String(tx?.respuesta ?? tx?.estado ?? '').slice(0, 150) || null,
+  };
 }
 
 export function llavePublica(): string | null {

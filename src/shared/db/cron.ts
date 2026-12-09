@@ -14,6 +14,7 @@ import logger from '../utils/logger';
 import { conBypassRlsFueraDePeticion } from '../middleware/rls';
 import { sendAppointmentReminders } from '../../modules/whatsapp/notifications';
 import { aplicarCambiosProgramados } from '../../modules/suscripcion/opciones';
+import { cobrarRenovaciones } from '../../modules/suscripcion/pagoAutomatico';
 import {
   purgarMensajesViejos,
   anonimizarClientesInactivos,
@@ -176,6 +177,14 @@ export function initCronJobs(): void {
   programar('aplicarCambiosProgramados', HORA, () =>
     conBypassRlsFueraDePeticion(() => aplicarCambiosProgramados()),
   );
+
+  // Cobro automático de la mensualidad (suscripcion/pagoAutomatico.ts). Cada 3
+  // horas y al arrancar: en el plan gratuito de Render el servidor se duerme,
+  // y así cobra apenas despierta. Un intento por lavadero y día como máximo.
+  programar('cobrarRenovaciones', 3 * HORA, () => conBypassRlsFueraDePeticion(() => cobrarRenovaciones()));
+  setTimeout(() => {
+    void correrTarea('cobrarRenovaciones', () => conBypassRlsFueraDePeticion(() => cobrarRenovaciones()));
+  }, 60_000).unref();
 
   // Ejecutar limpieza al inicio
   void correrTarea('cleanExpiredTokens', cleanExpiredTokens);

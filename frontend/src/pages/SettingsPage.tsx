@@ -1,4 +1,5 @@
 import PaquetesTiquetera from '../components/PaquetesTiquetera';
+import PagoAutomatico from '../components/PagoAutomatico';
 import { useState, useEffect, useCallback, type HTMLInputTypeAttribute, type ReactNode } from 'react';
 import { Check, Clock, Copy, Download, ExternalLink, Gem, Minus, Sparkles, Store, Users, X, type LucideIcon } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
@@ -784,6 +785,7 @@ interface PagoHecho {
   referencia: string;
   plan_nombre: string;
   tipo?: 'mensualidad' | 'mejora';
+  automatico?: boolean;
   monto: number;
   estado: 'pendiente' | 'aceptado' | 'rechazado' | 'reversado';
   prueba: boolean;
@@ -1001,6 +1003,10 @@ function PlanTab() {
         )}
       </section>
 
+      {puedePagar && (
+        <PagoAutomatico montoMensual={opciones?.opciones.find((o) => o.plan === (opciones.programado?.plan ?? plan.id))?.monto ?? null} />
+      )}
+
       {aProgramar && (
         <ConfirmDialog
           title={`¿Pasar a ${nombreDe(aProgramar.plan)}?`}
@@ -1026,6 +1032,7 @@ function PlanTab() {
                     ? `${fechaCorta(p.cubre_desde)} – ${fechaCorta(p.cubre_hasta)}`
                     : fechaCorta(p.created_at)}
                   {p.metodo ? ` · ${p.metodo}` : ''}
+                  {p.automatico ? ' · automático' : ''}
                   {p.prueba ? ' · prueba' : ''}
                 </span>
                 <span className={`text-xs font-semibold px-2 py-0.5 rounded ${ESTADO_PAGO[p.estado].clase}`}>{ESTADO_PAGO[p.estado].texto}</span>
