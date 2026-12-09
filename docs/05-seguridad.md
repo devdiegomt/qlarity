@@ -860,6 +860,17 @@ conoce después de autenticar—, así que quedarían invisibles en el único le
 hay. Auditar autenticación es otro problema, que se mira por IP y cruza tenants.
 Hoy lo que existe es el limitador por `email|IP` del login (§2).
 
+### Los logs no guardan datos personales de la URL
+
+ePayco manda la confirmación del pago con todo en la URL: nombre, cédula,
+correo, teléfono, dirección, IP y parte de la tarjeta del cliente. El log de
+peticiones guardaba la URL entera, y el 9 de diciembre de 2026 esos datos
+quedaron en los logs de Render. Desde entonces, `urlParaLog`
+(`shared/utils/logger.ts`) guarda la ruta y, de la consulta, solo los valores
+de una lista de parámetros inofensivos (página, fechas, estado, referencias
+del pago). Los demás quedan como `clave=…`. Un parámetro nuevo queda tapado
+hasta que alguien decida que es inofensivo.
+
 ## 6. Facturación electrónica (DIAN)
 
 La emisión se delega en **Alegra**, que es el proveedor tecnológico autorizado.
