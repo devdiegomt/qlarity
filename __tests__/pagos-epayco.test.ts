@@ -8,12 +8,15 @@ import request from 'supertest';
 import app from '../src/index';
 import * as db from '../src/shared/db';
 import { estadoDeSuscripcion } from '../src/shared/middleware/suscripcion';
-import { calcularFirma, estadoDeCodigo } from '../src/modules/suscripcion/epayco';
+import { calcularFirma, estadoDeCodigo, estadoDeConfirmacion } from '../src/modules/suscripcion/epayco';
 
 const TENANT = 'a0000000-0000-0000-0000-000000000001';
 const CLIENTE = '123456';
 const P_KEY = 'llave-secreta-de-prueba';
-const ENV = { P_CUST_ID_CLIENT: CLIENTE, P_KEY, PUBLIC_KEY: 'llave-publica-de-prueba' };
+const PRIVADA = 'llave-privada-de-prueba';
+// Sesión del Smart Checkout simulada: la mayoría de las pruebas no hablan con
+// ePayco. Las de «la sesión del Smart Checkout» la quitan y simulan Apify.
+const ENV = { P_CUST_ID_CLIENT: CLIENTE, P_KEY, PUBLIC_KEY: 'llave-publica-de-prueba', PRIVATE_KEY: PRIVADA, EPAYCO_APIFY_URL: 'simulado' };
 
 let admin: string;
 let operario: string;
@@ -120,12 +123,10 @@ describe('crear el pago', () => {
     expect(r.body.monto).toBe(104300); // $149.000 - 30%
     expect(r.body.referencia).toMatch(/^QL[0-9A-Z]{6,30}$/);
     expect(r.body.prueba).toBe(true);
-    expect(r.body.checkout.key).toBe('llave-publica-de-prueba');
-    expect(r.body.checkout.datos).toMatchObject({ amount: '104300', currency: 'cop', invoice: r.body.referencia, external: 'false' });
-    expect(r.body.checkout.datos.confirmation).toMatch(/\/api\/epayco\/confirmacion$/);
-    expect(r.body.checkout.datos.response).toMatch(/\/plan\/pago$/);
-    // La llave secreta no sale nunca.
+    expect(r.body.checkout).toEqual({ sessionId: `sesion-simulada-${r.body.referencia}`, test: true });
+    // Las llaves secretas no salen nunca.
     expect(JSON.stringify(r.body)).not.toContain(P_KEY);
+    expect(JSON.stringify(r.body)).not.toContain(PRIVADA);
     expect((await pago(r.body.referencia)).estado).toBe('pendiente');
   });
 
@@ -138,8 +139,6 @@ describe('crear el pago', () => {
     process.env.EPAYCO_VERIFICACION_TENANT = TENANT.toUpperCase();
     const r = await checkout('estudio');
     expect(r.body.monto).toBe(1000);
-    expect(r.body.checkout.datos.amount).toBe('1000');
-    expect(r.body.checkout.datos.description).toContain('verificación');
 
     // Con el monto de la mensualidad no cuadra: sólo cuenta el que se guardó.
     expect((await confirmar(confirmacion(r.body.referencia, 149000, { x_test_request: 'FALSE' }))).body.estado).not.toBe('aceptado');
@@ -158,6 +157,93 @@ describe('crear el pago', () => {
   });
 });
 
+describe('la sesión del Smart Checkout', () => {
+  type Llamada = { url: string; init?: RequestInit };
+  let llamadas: Llamada[];
+  const simularApify = (sesion: Response | (() => Response)) => {
+    llamadas = [];
+    delete process.env.EPAYCO_APIFY_URL;
+    jest.spyOn(global, 'fetch').mockImplementation(async (url, init) => {
+      llamadas.push({ url: String(url), init: init as RequestInit });
+      if (String(url) === 'https://apify.epayco.co/login') {
+        return new Response(JSON.stringify({ token: 'token-de-apify' }), { status: 200 });
+      }
+      return typeof sesion === 'function' ? sesion() : sesion;
+    });
+  };
+  afterEach(() => jest.restoreAllMocks());
+
+  it('el servidor la crea en Apify con el monto que él fija, y al panel sólo le llega el sessionId', async () => {
+    await ponerTenant({ discount_pct: 30, discount_until: null });
+    simularApify(
+      new Response(JSON.stringify({ success: true, data: { sessionId: 'sesion-real-123', token: 'x' } }), { status: 200 }),
+    );
+    const r = await checkout('estudio');
+    expect(r.status).toBe(201);
+    expect(r.body.checkout).toEqual({ sessionId: 'sesion-real-123', test: true });
+
+    const [login, sesion] = llamadas;
+    expect(login.init?.method).toBe('POST');
+    expect((login.init?.headers as Record<string, string>).Authorization).toBe(
+      `Basic ${Buffer.from(`llave-publica-de-prueba:${PRIVADA}`).toString('base64')}`,
+    );
+    expect(sesion.url).toBe('https://apify.epayco.co/payment/session/create');
+    expect((sesion.init?.headers as Record<string, string>).Authorization).toBe('Bearer token-de-apify');
+    const cuerpo = JSON.parse(String(sesion.init?.body));
+    expect(cuerpo).toMatchObject({
+      checkout_version: '2',
+      currency: 'COP',
+      country: 'CO',
+      amount: 104300, // $149.000 - 30%
+      invoice: r.body.referencia,
+      extras: { extra1: r.body.referencia },
+      method: 'POST',
+    });
+    expect(cuerpo.confirmation).toMatch(/\/api\/epayco\/confirmacion$/);
+    expect(cuerpo.response).toMatch(/\/plan\/pago$/);
+    expect(JSON.stringify(r.body)).not.toContain(PRIVADA);
+  });
+
+  it('si ePayco no la crea: 502 con un mensaje claro y no queda un pago pendiente colgado', async () => {
+    simularApify(new Response(JSON.stringify({ success: false, textResponse: 'llaves inválidas' }), { status: 401 }));
+    const r = await checkout('estudio');
+    expect(r.status).toBe(502);
+    expect(r.body.error).toMatch(/No se pudo abrir el pago con ePayco/);
+    const { rows } = await db.queryAdmin(`SELECT 1 FROM pagos_suscripcion WHERE tenant_id = $1`, [TENANT]);
+    expect(rows).toHaveLength(0);
+  });
+
+  it('el pago de verificación crea la sesión por $1.000 y lo dice en la descripción', async () => {
+    process.env.EPAYCO_VERIFICACION_TENANT = TENANT;
+    simularApify(new Response(JSON.stringify({ success: true, data: { sessionId: 's' } }), { status: 200 }));
+    await checkout('estudio');
+    const cuerpo = JSON.parse(String(llamadas[1].init?.body));
+    expect(cuerpo.amount).toBe(1000);
+    expect(cuerpo.description).toContain('verificación');
+  });
+
+  it('sin PRIVATE_KEY no se ofrece pagar: el Smart Checkout la necesita', async () => {
+    delete process.env.PRIVATE_KEY;
+    expect((await checkout()).status).toBe(503);
+  });
+
+  it('la sesión simulada no existe en producción', async () => {
+    const antes = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    llamadas = [];
+    jest.spyOn(global, 'fetch').mockImplementation(async (url) => {
+      llamadas.push({ url: String(url) });
+      return new Response('{}', { status: 500 });
+    });
+    try {
+      expect((await checkout()).status).toBe(502);
+      expect(llamadas[0].url).toBe('simulado/login'); // intentó llamar de verdad, no simuló
+    } finally {
+      process.env.NODE_ENV = antes;
+    }
+  });
+});
+
 describe('la confirmación de ePayco', () => {
   it('aceptada: el lavadero queda activo en el plan pagado, por un mes desde hoy', async () => {
     const { referencia, monto } = (await checkout('estudio')).body;
@@ -172,6 +258,15 @@ describe('la confirmación de ePayco', () => {
 
     const uso = await request(app).get('/api/tenants/me/usage').set(auth());
     expect(uso.body.subscription).toMatchObject({ paidUntil: hasta, inGrace: false, readOnly: false });
+  });
+
+  it('la del Smart Checkout, con el estado en texto y sin código, también activa el plan', async () => {
+    const { referencia, monto } = (await checkout('estudio')).body;
+    const d = confirmacion(referencia, monto, { x_response: 'Aceptada' });
+    delete d.x_cod_response;
+    d.x_signature = calcularFirma(d as never, CLIENTE, P_KEY);
+    expect((await confirmar(d)).body.estado).toBe('aceptado');
+    expect((await tenant()).plan).toBe('estudio');
   });
 
   it('si llega dos veces, el mes se suma una sola vez', async () => {
@@ -402,6 +497,16 @@ describe('piezas sueltas', () => {
   it('la firma es sha256 de cliente^llave^ref^transacción^monto^moneda', () => {
     const esperada = crypto.createHash('sha256').update('1^k^2^3^4^COP').digest('hex');
     expect(calcularFirma({ x_ref_payco: '2', x_transaction_id: '3', x_amount: '4', x_currency_code: 'COP' }, '1', 'k')).toBe(esperada);
+  });
+
+  it('el estado llega como número (checkout v1) o como texto (Smart Checkout)', () => {
+    expect(estadoDeConfirmacion({ x_cod_response: '1', x_response: 'Rechazada' })).toBe('aceptado');
+    expect(estadoDeConfirmacion({ x_response: 'Aceptada' })).toBe('aceptado');
+    expect(estadoDeConfirmacion({ x_response: 'Pendiente' })).toBe('pendiente');
+    expect(estadoDeConfirmacion({ x_response: 'Rechazada' })).toBe('rechazado');
+    expect(estadoDeConfirmacion({ x_response: 'Fallida' })).toBe('rechazado');
+    expect(estadoDeConfirmacion({ x_transaction_state: 'Reversada' })).toBe('reversado');
+    expect(estadoDeConfirmacion({})).toBe('rechazado');
   });
 
   it('los códigos de ePayco', () => {

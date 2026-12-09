@@ -96,6 +96,10 @@ jobs:
       P_CUST_ID_CLIENT: ci-epayco-cliente
       P_KEY: ci-epayco-llave
       PUBLIC_KEY: ci-epayco-publica
+      PRIVATE_KEY: ci-epayco-privada
+      # Sin salida a ePayco en CI: la sesión del Smart Checkout es de mentira
+      # (nunca en producción: ver suscripcion/epayco.ts).
+      EPAYCO_APIFY_URL: simulado
 
     steps:
       # Las pruebas necesitan un backend de verdad: la sesión en cookie no se
