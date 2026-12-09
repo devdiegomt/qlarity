@@ -4,7 +4,8 @@
  * al volver el panel muestra el pago y el plan pagado.
  *
  * El checkout de verdad no se carga: en CI no hay salida a ePayco, y no es lo
- * que se prueba. Un sustituto toma su lugar y guarda con qué se abrió.
+ * que se prueba. El backend corre con `EPAYCO_APIFY_URL=simulado` (sesión de
+ * mentira) y un sustituto de checkout-v2.js guarda con qué se abrió.
  *
  * Las llaves son las de mentira que la CI le pone al backend (panel.yml). Con
  * otras —un backend local con las de verdad— la prueba se salta: no puede
@@ -15,10 +16,9 @@ import { API, EMAIL, PASSWORD, comprobarBackend, entrar } from './ayudas';
 
 const CLIENTE = 'ci-epayco-cliente';
 const P_KEY = 'ci-epayco-llave';
-const PUBLICA = 'ci-epayco-publica';
 
 const SUSTITUTO = `window.ePayco = { checkout: { configure: function (o) {
-  return { open: function (d) { window.__epayco = { config: o, datos: d }; } };
+  return { open: function () { window.__epayco = { config: o }; } };
 } } };`;
 
 async function sha256(texto: string): Promise<string> {
@@ -36,7 +36,7 @@ test('el administrador paga la mensualidad con ePayco y su plan queda pagado', a
   const uso = await (await request.get(`${API}/tenants/me/usage`, { headers })).json();
   test.skip(!uso.subscription.payments?.enabled, 'El backend no tiene llaves de ePayco');
 
-  await page.route('https://checkout.epayco.co/checkout.js', (r) =>
+  await page.route('https://checkout.epayco.co/checkout-v2.js', (r) =>
     r.fulfill({ status: 200, contentType: 'text/javascript', body: SUSTITUTO }),
   );
   await entrar(page);
@@ -44,15 +44,17 @@ test('el administrador paga la mensualidad con ePayco y su plan queda pagado', a
   await expect(page.getByText('Modo de prueba: los pagos no son reales.')).toBeVisible();
 
   const boton = page.getByRole('button', { name: /^(Pagar|Cambiar y pagar) 1 mes · \$\s?249\.000$/ });
+  const creado = page.waitForResponse((r) => r.url().endsWith('/suscripcion/checkout') && r.request().method() === 'POST');
   await boton.click();
+  const pago = (await (await creado).json()) as { referencia: string; monto: number };
   await page.waitForFunction(() => (window as unknown as { __epayco?: unknown }).__epayco);
   const abierto = await page.evaluate(
-    () => (window as unknown as { __epayco: { config: { key: string; test: boolean }; datos: Record<string, string> } }).__epayco,
+    () => (window as unknown as { __epayco: { config: { sessionId: string; type: string; test: boolean } } }).__epayco,
   );
-  test.skip(abierto.config.key !== PUBLICA, 'El backend tiene otras llaves: no se puede firmar como ePayco');
-  expect(abierto.config.test).toBe(true);
-  expect(abierto.datos).toMatchObject({ amount: '249000', currency: 'cop', external: 'false' });
-  expect(abierto.datos.response).toMatch(/\/plan\/pago$/);
+  // El panel abre la sesión que creó el servidor; el monto no pasa por el navegador.
+  test.skip(!abierto.config.sessionId.startsWith('sesion-simulada-'), 'El backend habla con ePayco de verdad: no se puede firmar como ePayco');
+  expect(abierto.config).toEqual({ sessionId: `sesion-simulada-${pago.referencia}`, type: 'onpage', test: true });
+  expect(pago.monto).toBe(249000);
 
   // ePayco confirma, firmado con la llave.
   const refPayco = String(Date.now());
@@ -60,10 +62,10 @@ test('el administrador paga la mensualidad con ePayco y su plan queda pagado', a
     x_cust_id_cliente: CLIENTE,
     x_ref_payco: refPayco,
     x_transaction_id: `tx${refPayco}`,
-    x_amount: abierto.datos.amount,
+    x_amount: String(pago.monto),
     x_currency_code: 'COP',
-    x_id_invoice: abierto.datos.invoice,
-    x_cod_response: '1',
+    x_id_invoice: pago.referencia,
+    x_response: 'Aceptada', // el Smart Checkout manda el estado en texto
     x_franchise: 'PSE',
     x_test_request: 'TRUE',
   };

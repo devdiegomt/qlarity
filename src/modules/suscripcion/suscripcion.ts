@@ -5,9 +5,10 @@
  *
  * 1. El administrador elige plan y pulsa «Pagar» (Configuración → Plan).
  *    `POST /api/suscripcion/checkout` crea el pago **pendiente** con el monto que
- *    calcula el servidor —el precio del plan con el descuento fundador— y le
- *    devuelve al panel los datos para abrir el checkout. El navegador no decide
- *    cuánto se cobra: si cambiara el monto, la confirmación no cuadraría.
+ *    calcula el servidor —el precio del plan con el descuento fundador—, crea
+ *    la sesión del Smart Checkout en ePayco con ese monto (epayco.ts) y le
+ *    devuelve al panel sólo el `sessionId`. El navegador no ve ni decide cuánto
+ *    se cobra.
  * 2. ePayco cobra (tarjeta, PSE, Nequi, Daviplata, efectivo…) y llama a
  *    `/api/epayco/confirmacion` desde su servidor.
  * 3. La confirmación se acepta sólo si la firma es válida, la moneda es COP y
@@ -51,10 +52,10 @@ import {
   epaycoConfigurado,
   epaycoEnPruebas,
   esDePrueba,
-  estadoDeCodigo,
+  estadoDeConfirmacion,
   firmaValida,
   idCliente,
-  llavePublica,
+  crearSesion,
   montoDeVerificacion,
   type EstadoPago,
 } from './epayco';
@@ -134,33 +135,31 @@ export async function crearCheckout(req: Request) {
     [req.tenantId, referencia, plan.id, monto, prueba, req.user?.id ?? null],
   );
 
+  let sessionId: string;
+  try {
+    sessionId = await crearSesion({
+      name: `Qlarity ${plan.name}`,
+      description: `Mensualidad de Qlarity, plan ${plan.name}${verificacion !== null ? ' (verificación)' : ''}`,
+      amount: monto,
+      invoice: referencia,
+      response: `${urlPanel()}/plan/pago`,
+      confirmation: `${urlApi(req)}/api/epayco/confirmacion`,
+      extras: { extra1: referencia },
+      billing: { email: tenant.email ?? undefined, name: tenant.name },
+    });
+  } catch (err) {
+    // Sin sesión no hay pago: no se deja uno pendiente que nunca va a llegar.
+    await db.query('DELETE FROM pagos_suscripcion WHERE referencia = $1 AND tenant_id = $2', [referencia, req.tenantId]);
+    logger.error({ err, referencia }, 'ePayco no creó la sesión del Smart Checkout');
+    throw new AppError('No se pudo abrir el pago con ePayco. Inténtalo de nuevo en unos minutos.', 502);
+  }
+
   return {
     referencia,
     monto,
     prueba,
-    // Lo que recibe ePayco.checkout.configure(...).open(...) en el navegador.
-    checkout: {
-      key: llavePublica(),
-      test: prueba,
-      datos: {
-        name: `Qlarity ${plan.name}`,
-        description: `Mensualidad de Qlarity, plan ${plan.name}${verificacion !== null ? ' (verificación)' : ''}`,
-        invoice: referencia,
-        currency: 'cop',
-        amount: String(monto),
-        tax_base: '0',
-        tax: '0',
-        tax_ico: '0',
-        country: 'co',
-        lang: 'es',
-        external: 'false',
-        extra1: referencia,
-        confirmation: `${urlApi(req)}/api/epayco/confirmacion`,
-        response: `${urlPanel()}/plan/pago`,
-        email_billing: tenant.email ?? undefined,
-        name_billing: tenant.name,
-      },
-    },
+    // Lo que recibe ePayco.checkout.configure(...) de checkout-v2.js.
+    checkout: { sessionId, test: prueba },
   };
 }
 
@@ -235,7 +234,7 @@ export async function procesarConfirmacion(d: DatosEpayco, tenantId: string): Pr
   if (!epaycoEnPruebas() && esDePrueba(d.x_test_request)) return ignorar('transacción de prueba en producción');
 
   const codigo = Number(d.x_cod_response);
-  const nuevo = estadoDeCodigo(codigo);
+  const nuevo = estadoDeConfirmacion(d);
 
   await db.query('BEGIN');
   try {

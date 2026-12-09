@@ -36,7 +36,7 @@ beforeAll(async () => {
   ({ token, tenantId } = await registrar('Lavadero Lo Vendido'));
 });
 afterAll(async () => {
-  for (const k of ['P_CUST_ID_CLIENT', 'P_KEY', 'PUBLIC_KEY']) delete process.env[k];
+  for (const k of ['P_CUST_ID_CLIENT', 'P_KEY', 'PUBLIC_KEY', 'PRIVATE_KEY', 'EPAYCO_APIFY_URL']) delete process.env[k];
   const ids = (await db.queryAdmin<{ tenant_id: string }>(
     `SELECT tenant_id FROM users WHERE email = ANY($1::text[])`, [correos],
   )).rows.map((r) => r.tenant_id);
@@ -148,7 +148,7 @@ describe('límites del plan Estudio', () => {
   });
 
   it('no deja pagar un plan más chico de lo que se usa: avisa qué ajustar', async () => {
-    Object.assign(process.env, { P_CUST_ID_CLIENT: 'c', P_KEY: 'k', PUBLIC_KEY: 'p' });
+    Object.assign(process.env, { P_CUST_ID_CLIENT: 'c', P_KEY: 'k', PUBLIC_KEY: 'p', PRIVATE_KEY: 'v', EPAYCO_APIFY_URL: 'simulado' });
     await ajustar(`plan = 'estudio_pro', bays_count = 6`);
     const r = await request(app).post('/api/suscripcion/checkout').set(auth()).send({ plan: 'estudio' });
     expect(r.status).toBe(409);
