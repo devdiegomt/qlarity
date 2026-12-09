@@ -219,7 +219,8 @@ describe('la sesión del Smart Checkout', () => {
     await checkout('estudio');
     const cuerpo = JSON.parse(String(llamadas[1].init?.body));
     expect(cuerpo.amount).toBe(1000);
-    expect(cuerpo.description).toContain('verificación');
+    // Sin tilde: ePayco las codifica mal en el comprobante.
+    expect(cuerpo.description).toBe('Mensualidad de Qlarity, plan Estudio (verificacion)');
   });
 
   it('sin PRIVATE_KEY no se ofrece pagar: el Smart Checkout la necesita', async () => {

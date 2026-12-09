@@ -98,6 +98,12 @@ export interface DatosSesion {
   billing?: { email?: string; name?: string };
 }
 
+/**
+ * Sin tildes ni eñes: ePayco las codifica mal y el comprobante del cliente
+ * mostraba «verificaciÃ³n» (visto en producción el 9 de diciembre de 2026).
+ */
+export const sinTildes = (texto: string): string => texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
 const simulado = (): boolean =>
   (process.env.EPAYCO_APIFY_URL ?? '').trim() === 'simulado' && process.env.NODE_ENV !== 'production';
 
@@ -143,6 +149,9 @@ export async function crearSesion(datos: DatosSesion): Promise<string> {
       taxIco: 0,
       method: 'POST',
       ...datos,
+      name: sinTildes(datos.name),
+      description: sinTildes(datos.description),
+      ...(datos.billing ? { billing: { ...datos.billing, name: datos.billing.name && sinTildes(datos.billing.name) } } : {}),
     }),
     signal: tiempo(),
   });
