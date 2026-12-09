@@ -43,7 +43,9 @@ test('el administrador paga la mensualidad con ePayco y su plan queda pagado', a
   await page.goto('/settings?tab=plan');
   await expect(page.getByText('Modo de prueba: los pagos no son reales.')).toBeVisible();
 
-  const boton = page.getByRole('button', { name: /^(Pagar|Cambiar y pagar) 1 mes · \$\s?249\.000$/ });
+  // Sin un mes vigente es «Pagar 1 mes»; si otra corrida ya lo pagó (misma
+  // base, otro navegador), lo que se ofrece es adelantar uno.
+  const boton = page.getByRole('button', { name: /^((Pagar|Cambiar y pagar) 1 mes|Adelantar un mes) · \$\s?249\.000$/ });
   const creado = page.waitForResponse((r) => r.url().endsWith('/suscripcion/checkout') && r.request().method() === 'POST');
   await boton.click();
   const pago = (await (await creado).json()) as { referencia: string; monto: number };
