@@ -27,7 +27,7 @@ describe('cuándo toca intentar', () => {
 const TENANT = 'a0000000-0000-0000-0000-000000000001';
 const CLIENTE = 'cliente-automatico';
 const P_KEY = 'llave-automatico';
-const ENV = { P_CUST_ID_CLIENT: CLIENTE, P_KEY, PUBLIC_KEY: 'pub-auto', PRIVATE_KEY: 'priv-auto', EPAYCO_APIFY_URL: 'simulado' };
+const ENV = { P_CUST_ID_CLIENT: CLIENTE, P_KEY, PUBLIC_KEY: 'pub-auto', PRIVATE_KEY: 'priv-auto', EPAYCO_APIFY_URL: 'simulado', EPAYCO_PAGO_AUTOMATICO: 'true' };
 const TARJETA = {
   token: 'tokSimulado123',
   docType: 'CC',
@@ -111,6 +111,15 @@ afterAll(async () => {
   await db.queryAdmin('DELETE FROM tarjetas_suscripcion WHERE tenant_id = $1', [TENANT]);
   await ponerTenant(original);
   await db.pool.end();
+});
+
+describe('apagado', () => {
+  it('sin EPAYCO_PAGO_AUTOMATICO=true el panel no lo ofrece, no se guarda tarjeta y la tarea no cobra', async () => {
+    delete process.env.EPAYCO_PAGO_AUTOMATICO;
+    expect((await request(app).get('/api/suscripcion/pago-automatico').set(auth())).body.disponible).toBe(false);
+    expect((await inscribir()).status).toBe(503);
+    expect(await conBypassRlsFueraDePeticion(() => cobrarRenovaciones())).toBe(0);
+  });
 });
 
 describe('inscribir la tarjeta', () => {

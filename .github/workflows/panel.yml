@@ -100,6 +100,9 @@ jobs:
       # Sin salida a ePayco en CI: la sesión del Smart Checkout es de mentira
       # (nunca en producción: ver suscripcion/epayco.ts).
       EPAYCO_APIFY_URL: simulado
+      # El pago automático está apagado en producción hasta resolver la
+      # tokenización con DaviPay; en las pruebas se prende.
+      EPAYCO_PAGO_AUTOMATICO: 'true'
 
     steps:
       # Las pruebas necesitan un backend de verdad: la sesión en cookie no se

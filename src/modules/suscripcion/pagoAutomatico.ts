@@ -53,6 +53,16 @@ import {
 import { planDeRenovacion, situacionDe, sumarDias } from './opciones';
 import { consultarEnEpayco, nuevaReferencia, urlApi } from './suscripcion';
 
+/**
+ * Apagado salvo `EPAYCO_PAGO_AUTOMATICO=true`. En diciembre de 2026 guardar la
+ * tarjeta falla con las cuentas DaviPay: `api.secure.payco.co/token/tokenize`
+ * responde 400 «Cliente invalido» (el cifrado de la sesión sí funciona). Hasta
+ * que ePayco diga cómo tokenizar desde el navegador con estas cuentas, el
+ * panel no lo ofrece y la tarea no cobra.
+ */
+export const pagoAutomaticoActivo = (): boolean =>
+  (process.env.EPAYCO_PAGO_AUTOMATICO ?? '').trim().toLowerCase() === 'true' && epaycoConfigurado();
+
 /** Días después del primer intento fallido en que se reintenta. */
 export const REINTENTOS_DIAS = [2, 4];
 export const MAX_INTENTOS = 1 + REINTENTOS_DIAS.length;
@@ -90,7 +100,7 @@ const ultimos4 = (mascara: string | null): string | null => (mascara ? mascara.r
 export async function estadoPagoAutomatico(tenantId: string) {
   const { rows } = await db.query<FilaTarjeta>('SELECT * FROM tarjetas_suscripcion WHERE tenant_id = $1', [tenantId]);
   const t = rows[0];
-  const base = { disponible: epaycoConfigurado(), llavePublica: llavePublica(), prueba: epaycoEnPruebas() };
+  const base = { disponible: pagoAutomaticoActivo(), llavePublica: llavePublica(), prueba: epaycoEnPruebas() };
   if (!t) return { ...base, activo: false as const };
   const proximo = await proximoCobro(tenantId);
   return {
@@ -124,7 +134,7 @@ async function proximoCobro(tenantId: string): Promise<{ fecha: string; monto: n
 }
 
 export async function inscribirTarjeta(req: Request) {
-  if (!epaycoConfigurado()) throw new AppError('El pago en línea todavía no está disponible.', 503);
+  if (!pagoAutomaticoActivo()) throw new AppError('El pago automático todavía no está disponible.', 503);
   const d = req.body as z.infer<typeof esquemaTarjeta>;
   const titular: Titular = {
     docType: d.docType,
@@ -295,7 +305,7 @@ export async function cobrarSiToca(tenantId: string): Promise<'cobrado' | 'nada'
 
 /** La tarea programada: recorre los lavaderos con tarjeta (con bypass de RLS). */
 export async function cobrarRenovaciones(): Promise<number> {
-  if (!epaycoConfigurado()) return 0;
+  if (!pagoAutomaticoActivo()) return 0;
   const { rows } = await db.query<{ tenant_id: string }>(
     `SELECT t.tenant_id FROM tarjetas_suscripcion t JOIN tenants n ON n.id = t.tenant_id
       WHERE t.intentos < $1 AND n.subscription_status IN ('active', 'trial')`,
