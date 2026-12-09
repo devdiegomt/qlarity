@@ -113,6 +113,9 @@ const LECTURA = new Set(['GET', 'HEAD', 'OPTIONS']);
 /** Lo que se puede hacer aunque el panel esté en sólo lectura. */
 function permitidaSiempre(req: Request): boolean {
   const ruta = req.originalUrl.split('?')[0];
+  // La tarjeta del pago automático: ponerla para volver a estar al día, o
+  // quitarla, que no puede depender de estar al día.
+  if ((req.method === 'POST' || req.method === 'DELETE') && /^\/api\/suscripcion\/pago-automatico\/?$/.test(ruta)) return true;
   if (req.method !== 'POST') return false;
   // Derecho de supresión (Ley 1581): no depende de que el lavadero pague.
   if (/^\/api\/customers\/[^/]+\/anonimizar\/?$/.test(ruta)) return true;

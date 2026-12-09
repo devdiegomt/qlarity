@@ -26,6 +26,7 @@ import {
   type DatosEpayco,
 } from './suscripcion';
 import { DIAS_PARA_RENOVAR, MESES_DE_ADELANTO, opciones, situacionDe } from './opciones';
+import { esquemaTarjeta, estadoPagoAutomatico, inscribirTarjeta, quitarTarjeta } from './pagoAutomatico';
 
 export const suscripcionRoutes = Router();
 suscripcionRoutes.use(authenticate, requireTenant);
@@ -70,6 +71,32 @@ suscripcionRoutes.delete(
   authorize('admin'),
   asyncHandler(async (req: Request, res: Response) => {
     await cancelarCambio(req.tenantId!);
+    res.status(204).end();
+  }),
+);
+
+// Pago automático con tarjeta guardada (pagoAutomatico.ts).
+suscripcionRoutes.get(
+  '/pago-automatico',
+  asyncHandler(async (req: Request, res: Response) => {
+    res.json(await estadoPagoAutomatico(req.tenantId!));
+  }),
+);
+
+suscripcionRoutes.post(
+  '/pago-automatico',
+  authorize('admin'),
+  validate(esquemaTarjeta),
+  asyncHandler(async (req: Request, res: Response) => {
+    res.status(201).json(await inscribirTarjeta(req));
+  }),
+);
+
+suscripcionRoutes.delete(
+  '/pago-automatico',
+  authorize('admin'),
+  asyncHandler(async (req: Request, res: Response) => {
+    await quitarTarjeta(req.tenantId!);
     res.status(204).end();
   }),
 );
