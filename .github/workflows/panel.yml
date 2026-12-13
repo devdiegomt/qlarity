@@ -122,7 +122,9 @@ jobs:
       - name: Migraciones y datos
         env:
           DB_APP_PASSWORD: ci_app_password
-        run: npm run db:reset
+        # El superadministrador (SUPER_ADMIN_EMAIL/PASSWORD de arriba): lo usa
+        # e2e/restablecer.spec.ts para generar el enlace de nueva contraseña.
+        run: npm run db:reset && npm run db:seed-superadmin
 
       # `NODE_ENV=development` a propósito: con `test` el servidor **no abre el
       # puerto** —`index.ts` lo saltea para que supertest use `app` directo— y

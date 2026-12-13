@@ -7,6 +7,8 @@ import AppLayout from './layouts/AppLayout';
 import SuperAdminLayout from './layouts/SuperAdminLayout';
 import LoginPage from './pages/LoginPage';
 import SignupPage from './pages/SignupPage';
+import OlvidePage from './pages/OlvidePage';
+import RestablecerPage from './pages/RestablecerPage';
 import PoliticaPrivacidadPage from './pages/PoliticaPrivacidadPage';
 import AvisoLavaderoPage from './pages/AvisoLavaderoPage';
 import ReservarPage from './pages/ReservarPage';
@@ -37,6 +39,8 @@ function AppRoutes() {
 
       {/* Públicas, con o sin sesión: la política de Qlarity y el aviso de cada
           lavadero, que se le muestra o se le envía al cliente final. */}
+      <Route path="/olvide" element={<OlvidePage />} />
+      <Route path="/restablecer" element={<RestablecerPage />} />
       <Route path="/privacidad" element={<PoliticaPrivacidadPage />} />
       <Route path="/privacidad/:slug" element={<AvisoLavaderoPage />} />
       {/* La página de reservas de cada lavadero, para sus clientes. */}

@@ -10,7 +10,8 @@
  * abajo: en el celular es más fácil volver a cambiar algo así que con pasos en
  * pantallas separadas. Cada sección aparece cuando la anterior está lista.
  */
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import Captcha from '../components/Captcha';
 import { useParams } from 'react-router-dom';
 import { CalendarCheck, Car, Check, Clock, MapPin, Phone } from 'lucide-react';
 import MarcaQ from '../components/MarcaQ';
@@ -567,42 +568,3 @@ function Fila({ t, v }: { t: string; v: ReactNode }) {
   );
 }
 
-declare global {
-  interface Window {
-    turnstile?: {
-      render(el: HTMLElement, opciones: { sitekey: string; callback(token: string): void; 'expired-callback'(): void; language?: string }): string;
-    };
-  }
-}
-
-/**
- * Captcha invisible de Cloudflare Turnstile: frena a los bots que llenan
- * reservas falsas sin pedirle nada a una persona. Sólo aparece si el lavadero
- * lo tiene configurado (el backend manda la clave pública).
- */
-function Captcha({ clave, onToken }: { clave: string; onToken(t: string | null): void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const pintar = () => {
-      if (ref.current && window.turnstile && !ref.current.dataset.listo) {
-        ref.current.dataset.listo = '1';
-        window.turnstile.render(ref.current, {
-          sitekey: clave,
-          callback: (t) => onToken(t),
-          'expired-callback': () => onToken(null),
-          language: 'es',
-        });
-      }
-    };
-    if (window.turnstile) {
-      pintar();
-      return;
-    }
-    const s = document.createElement('script');
-    s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-    s.async = true;
-    s.onload = pintar;
-    document.head.appendChild(s);
-  }, [clave, onToken]);
-  return <div ref={ref} className="min-h-[65px]" />;
-}
