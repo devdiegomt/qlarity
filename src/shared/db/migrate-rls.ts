@@ -250,7 +250,9 @@ CREATE POLICY appointment_status_log_por_turno ON appointment_status_log
   // que tenía: nada cambia para Qlarity, y los roles de la API de Supabase
   // (`anon`, `authenticated`) no tienen ninguna política, así que no ven nada.
   // Sin FORCE: el dueño —las migraciones— sigue sin pasar por la política.
-  const globales = ['plans', 'refresh_tokens']
+  // `restablecimientos_clave` igual: el enlace se busca por su hash antes de
+  // saber de quién es (y el superadministrador no tiene lavadero).
+  const globales = ['plans', 'refresh_tokens', 'restablecimientos_clave']
     .map(
       (tabla) => `
 ALTER TABLE ${tabla} ENABLE ROW LEVEL SECURITY;
@@ -295,7 +297,7 @@ async function migrate(): Promise<void> {
 
     const tablas = await tablasPorTenant();
     await pool.query(sqlDePoliticas(tablas));
-    console.log(`   🔒 RLS en ${tablas.length + 4} tablas (${tablas.join(', ')}, más tenants, appointment_status_log, plans y refresh_tokens)`);
+    console.log(`   🔒 RLS en ${tablas.length + 5} tablas (${tablas.join(', ')}, más tenants, appointment_status_log, plans, refresh_tokens y restablecimientos_clave)`);
 
     const { rows } = await pool.query<{ n: string }>(
       `SELECT count(*)::text AS n FROM pg_policies WHERE schemaname = 'public'`,

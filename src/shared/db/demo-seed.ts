@@ -8,6 +8,14 @@
 import 'dotenv/config';
 import { pool } from './index';
 
+// Datos de demostración: nunca en producción salvo que se pida a propósito
+// (ver seed.ts).
+if (process.env.NODE_ENV === 'production' && process.env.SEED_EN_PRODUCCION !== 'si') {
+  console.error('❌ Este script crea datos de demostración: no se corre en producción (SEED_EN_PRODUCCION=si para forzarlo).');
+  process.exit(1);
+}
+
+
 const TENANT_ID = 'a0000000-0000-0000-0000-000000000001';
 const ADMIN_ID = 'b0000000-0000-0000-0000-000000000001';
 const OPERATOR1 = 'b0000000-0000-0000-0000-000000000002';

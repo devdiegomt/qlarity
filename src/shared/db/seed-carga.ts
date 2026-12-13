@@ -32,6 +32,14 @@
 import 'dotenv/config';
 import { queryAdmin, pool } from './index';
 
+// Datos de demostración: nunca en producción salvo que se pida a propósito
+// (ver seed.ts).
+if (process.env.NODE_ENV === 'production' && process.env.SEED_EN_PRODUCCION !== 'si') {
+  console.error('❌ Este script crea datos de demostración: no se corre en producción (SEED_EN_PRODUCCION=si para forzarlo).');
+  process.exit(1);
+}
+
+
 const TURNOS_POR_DEFECTO = 10_000;
 
 /**

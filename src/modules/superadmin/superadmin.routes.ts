@@ -15,6 +15,9 @@ router.use(conBypassRls('super admin: administra todos los tenants'));
 router.get('/dashboard',              asyncHandler(ctrl.dashboard));
 router.get('/tenants',                validate(schemas.queryListado, 'query'), asyncHandler(ctrl.listTenants));
 router.get('/tenants/:id',            validarUuid('id'), asyncHandler(ctrl.getTenantDetail));
+// Enlace de un solo uso para que una persona cree contraseña nueva: el
+// superadministrador se lo manda por WhatsApp (ver auth/restablecer.ts).
+router.post('/users/:id/enlace-restablecer', validarUuid('id'), asyncHandler(ctrl.enlaceRestablecer));
 router.patch('/tenants/:id',          validarUuid('id'), asyncHandler(ctrl.updateTenant));
 router.patch('/tenants/:id/plan',     validarUuid('id'), asyncHandler(ctrl.changePlan));
 router.patch('/tenants/:id/toggle',   validarUuid('id'), asyncHandler(ctrl.toggleTenant));

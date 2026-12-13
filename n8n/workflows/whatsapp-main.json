@@ -297,7 +297,7 @@
       ],
       "parameters": {
         "method": "GET",
-        "url": "={{ $env.BACKEND_URL + '/api/wa-bridge/appointment-status?plate=' + encodeURIComponent($json.entities.plate) }}",
+        "url": "={{ $env.BACKEND_URL + '/api/wa-bridge/appointment-status?plate=' + encodeURIComponent($json.entities.plate) + '&' + ($('Parsear Intencion').item.json.clientLid ? 'waLid=' + encodeURIComponent($('Parsear Intencion').item.json.clientLid) : 'phone=' + encodeURIComponent($('Parsear Intencion').item.json.clientPhone || '')) }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [

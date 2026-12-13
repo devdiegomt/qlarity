@@ -25,6 +25,7 @@
  * clientes comparten la misma (brecha #7, docs/05-seguridad.md §7), y un tope
  * por IP sería un tope para todo el mundo a la vez.
  */
+import { captchaValido, llaveCaptcha } from '../../shared/http/captcha';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import * as db from '../../shared/db';
@@ -46,27 +47,6 @@ import { guardarAdicionales, resolverAdicionales, sumaMinutos, sumaPrecio } from
 import { faltasDe, FALTAS_PARA_BLOQUEO } from '../fidelizacion/fidelizacion';
 import { config } from '../../config';
 import logger from '../../shared/utils/logger';
-
-/**
- * Verifica el token de Cloudflare Turnstile. Si Cloudflare no responde, la
- * reserva no se bloquea por eso: se anota y se deja pasar, porque los otros
- * topes (por teléfono y por día) siguen funcionando.
- */
-async function captchaValido(token: string | undefined, ip: string | undefined): Promise<boolean> {
-  if (!token) return false;
-  try {
-    const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ secret: config.TURNSTILE_SECRET!, response: token, ...(ip ? { remoteip: ip } : {}) }),
-    });
-    const r = (await res.json()) as { success?: boolean };
-    return r.success === true;
-  } catch (err) {
-    logger.error({ err }, 'Turnstile no respondió: se deja pasar la reserva');
-    return true;
-  }
-}
 
 /** Cada cuánto se ofrece una hora de inicio. */
 export const PASO_MIN = 30;
@@ -256,7 +236,7 @@ export async function datosParaReservar(req: Request, res: Response): Promise<vo
     },
     recibeReservas: recibeReservas(cfg),
     // Con esto la página carga el captcha; sin él, no hay captcha.
-    captchaSiteKey: config.TURNSTILE_SECRET ? config.TURNSTILE_SITE_KEY ?? null : null,
+    captchaSiteKey: llaveCaptcha(),
     porConfirmar: cfg.reservas_por_confirmar,
     tipos: TIPOS,
     servicios: servicios
@@ -383,7 +363,7 @@ export async function reservar(req: Request, res: Response): Promise<void> {
   // del visitante (brecha #7): mejor no mandarla a Cloudflare —es opcional— que
   // mandar una equivocada.
   const ipVisitante = req.headers['x-vercel-id'] ? undefined : req.ip;
-  if (config.TURNSTILE_SECRET && !(await captchaValido(b.captcha, ipVisitante))) {
+  if (!(await captchaValido(b.captcha, ipVisitante, 'reserva'))) {
     throw new AppError('No pudimos verificar que no eres un robot. Recarga la página e inténtalo de nuevo.', 400, { codigo: 'CAPTCHA' });
   }
 

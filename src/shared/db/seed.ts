@@ -8,6 +8,15 @@ import bcrypt from 'bcryptjs';
 import { pool } from './index';
 import { hashPassword } from '../utils/password';
 
+// Crea un lavadero de demostración con usuarios de contraseña conocida
+// (admin@elbrillante.co / admin123): en producción sería una puerta trasera.
+// Se niega salvo que se pida a propósito.
+if (process.env.NODE_ENV === 'production' && process.env.SEED_EN_PRODUCCION !== 'si') {
+  console.error('❌ El seed crea usuarios con contraseñas conocidas: no se corre en producción.');
+  console.error('   Si de verdad lo necesitas (una base de demostración), corre con SEED_EN_PRODUCCION=si.');
+  process.exit(1);
+}
+
 
 /**
  * Una sola conexión con el bypass de RLS puesto, para todo el script.
