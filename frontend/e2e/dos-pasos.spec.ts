@@ -6,7 +6,6 @@
  *
  * El código se calcula acá mismo (RFC 6238), como lo haría la app del teléfono.
  */
-import crypto from 'crypto';
 import { test, expect, type Page } from '@playwright/test';
 import { EMAIL as EMAIL_ADMIN, PASSWORD as PASSWORD_ADMIN, API, comprobarBackend } from './ayudas';
 
@@ -15,7 +14,9 @@ let EMAIL = '';
 let userId = '';
 let tokenAdmin = '';
 
-function deBase32(texto: string): Buffer {
+// Con Web Crypto y no con `crypto`/`Buffer` de Node: el panel revisa los tipos
+// de e2e con las librerías del navegador, sin los tipos de Node.
+function deBase32(texto: string): ArrayBuffer {
   const alfabeto = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
   let bits = 0;
   let valor = 0;
@@ -25,14 +26,15 @@ function deBase32(texto: string): Buffer {
     bits += 5;
     if (bits >= 8) { bytes.push((valor >>> (bits - 8)) & 255); bits -= 8; }
   }
-  return Buffer.from(bytes);
+  return new Uint8Array(bytes).buffer;
 }
 
-function codigo(secreto: Buffer, desplazamiento = 0): string {
+async function codigo(secreto: ArrayBuffer, desplazamiento = 0): Promise<string> {
   const paso = Math.floor(Date.now() / 30_000) + desplazamiento;
-  const contador = Buffer.alloc(8);
-  contador.writeBigUInt64BE(BigInt(paso));
-  const h = crypto.createHmac('sha1', secreto).update(contador).digest();
+  const contador = new ArrayBuffer(8);
+  new DataView(contador).setBigUint64(0, BigInt(paso));
+  const llave = await crypto.subtle.importKey('raw', secreto, { name: 'HMAC', hash: 'SHA-1' }, false, ['sign']);
+  const h = new Uint8Array(await crypto.subtle.sign('HMAC', llave, contador));
   const o = h[h.length - 1] & 0x0f;
   const n = ((h[o] & 0x7f) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3];
   return String(n % 1_000_000).padStart(6, '0');
@@ -83,7 +85,7 @@ test('activarla, guardar los códigos y volver a entrar con el código y con uno
   await seccion.getByRole('button', { name: 'Activar' }).click();
   await expect(page.getByText('El código no es correcto')).toBeVisible();
 
-  await seccion.getByLabel('Código de 6 dígitos').fill(codigo(secreto));
+  await seccion.getByLabel('Código de 6 dígitos').fill(await codigo(secreto));
   await seccion.getByRole('button', { name: 'Activar' }).click();
   await expect(seccion.getByRole('status')).toContainText('activada');
   const codigos = await seccion.getByRole('list', { name: 'Códigos de respaldo' }).getByRole('listitem').allTextContents();
@@ -94,7 +96,7 @@ test('activarla, guardar los códigos y volver a entrar con el código y con uno
 
   // Con la contraseña sola ya no entra: pide el código.
   await contrasena(page);
-  await page.getByLabel('Código de verificación').fill(codigo(secreto, 1)); // el de activar ya se usó
+  await page.getByLabel('Código de verificación').fill(await codigo(secreto, 1)); // el de activar ya se usó
   await page.getByRole('button', { name: 'Verificar' }).click();
   await expect(page.locator('#codigo')).toHaveCount(0, { timeout: 15_000 });
 
