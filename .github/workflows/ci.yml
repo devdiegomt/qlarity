@@ -71,6 +71,9 @@ jobs:
       # más de cinco logins fallidos con el mismo email.
       RATE_LIMIT_MAX: '100000'
       STRICT_RATE_LIMIT_MAX: '1000'
+      # Las pruebas entran como superadministrador sin segundo paso; la prueba
+      # de dos pasos lo vuelve obligatorio por su cuenta. En producción no se acepta.
+      SUPERADMIN_2FA: opcional
 
     steps:
       - uses: actions/checkout@v5

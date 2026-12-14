@@ -7,10 +7,17 @@ import type { AuthUser } from '../types';
 
 // ─── Context ──────────────────────────────────────────────────────────────────
 
+/**
+ * Lo que devuelve el login: el usuario, o —si la cuenta tiene verificación en
+ * dos pasos— un desafío para `verificarDosPasos` con el código de la app.
+ */
+export type ResultadoLogin = { user: AuthUser } | { desafio: string };
+
 interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
-  login(email: string, password: string): Promise<AuthUser>;
+  login(email: string, password: string): Promise<ResultadoLogin>;
+  verificarDosPasos(desafio: string, codigo: string): Promise<AuthUser>;
   signup(payload: Record<string, unknown>): Promise<{ user: AuthUser; tenant: unknown; pruebaUsada: boolean }>;
   logout(): Promise<void>;
   isAuthenticated: boolean;
@@ -64,17 +71,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAuthErrorHandler(() => setUser(null));
   }, []);
 
-  const login = useCallback(async (email: string, password: string): Promise<AuthUser> => {
-    // La respuesta ya no trae el refresh token: viene en una cookie httpOnly que
-    // este código no puede leer, y es la mitad del arreglo.
-    const data = await api<{ accessToken: string; user: AuthUser }>(
-      '/auth/login', { method: 'POST', body: { email, password } },
-    );
+  const abrirSesion = useCallback((data: { accessToken: string; user: AuthUser }): AuthUser => {
     setAccessToken(data.accessToken);
     setUser(data.user);
     setStoredUser(data.user);
     return data.user;
   }, []);
+
+  const login = useCallback(async (email: string, password: string): Promise<ResultadoLogin> => {
+    // La respuesta ya no trae el refresh token: viene en una cookie httpOnly que
+    // este código no puede leer, y es la mitad del arreglo.
+    const data = await api<{ accessToken: string; user: AuthUser } | { requiere2fa: true; desafio: string }>(
+      '/auth/login', { method: 'POST', body: { email, password } },
+    );
+    if ('requiere2fa' in data) return { desafio: data.desafio };
+    return { user: abrirSesion(data) };
+  }, [abrirSesion]);
+
+  const verificarDosPasos = useCallback(async (desafio: string, codigo: string): Promise<AuthUser> => {
+    const data = await api<{ accessToken: string; user: AuthUser }>(
+      '/auth/2fa/verificar', { method: 'POST', body: { desafio, codigo } },
+    );
+    return abrirSesion(data);
+  }, [abrirSesion]);
 
   const signup = useCallback(async (payload: Record<string, unknown>) => {
     const data = await api<{ accessToken: string; user: AuthUser; tenant: unknown; pruebaUsada?: boolean }>(
@@ -97,7 +116,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider value={{
-      user, loading, login, signup, logout,
+      user, loading, login, verificarDosPasos, signup, logout,
       isAuthenticated: !!user,
       isAdmin: user?.role === 'admin' || user?.role === 'super_admin',
     }}>

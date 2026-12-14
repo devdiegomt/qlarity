@@ -38,6 +38,8 @@ export interface AuthUser {
   phone: string | null;
   role: UserRole;
   tenant: TenantSummary | null;
+  /** Viene en /auth/me. Ver la sección «Verificación en dos pasos» de Mi cuenta. */
+  dosPasos?: { activa: boolean; obligatoria: boolean };
 }
 
 // ─── Paginación ───────────────────────────────────────────────────────────────

@@ -11,6 +11,7 @@ import { exigirIntencionDelPanel } from './cookies';
 import { esquemaOlvide, esquemaRestablecer, olvide, restablecer, revisarEnlace } from './restablecer';
 import { llaveCaptcha } from '../../shared/http/captcha';
 import { correoActivo } from '../../shared/http/correo';
+import * as dosPasos from './dosPasos';
 
 const router = Router();
 
@@ -63,6 +64,34 @@ router.get('/publico', (_req, res) => {
 router.post('/olvide', limiteRestablecer, validate(esquemaOlvide), asyncHandler(olvide));
 router.get('/restablecer', limiteRestablecer, asyncHandler(revisarEnlace));
 router.post('/restablecer', limiteRestablecer, validate(esquemaRestablecer), asyncHandler(restablecer));
+
+// Verificación en dos pasos (ver dosPasos.ts). El segundo paso del login tiene
+// tope por IP; además dosPasos bloquea la cuenta 15 minutos al quinto código
+// equivocado, venga de donde venga.
+const limiteDosPasos = rateLimit({
+  windowMs: config.RATE_LIMIT_WINDOW_MS,
+  max: config.STRICT_RATE_LIMIT_MAX * 2,
+  skipSuccessfulRequests: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Demasiados intentos. Espera 15 minutos.' },
+});
+router.post(
+  '/2fa/verificar',
+  limiteDosPasos,
+  validate(dosPasos.esquemaVerificar),
+  asyncHandler(dosPasos.verificar(authController.emitirSesionPorId)),
+);
+router.get('/2fa', authenticate, asyncHandler(dosPasos.estado));
+router.post('/2fa/iniciar', authenticate, limiteDosPasos, validate(dosPasos.esquemaIniciar), asyncHandler(dosPasos.iniciar));
+router.post(
+  '/2fa/activar',
+  authenticate,
+  limiteDosPasos,
+  validate(dosPasos.esquemaActivar),
+  asyncHandler(dosPasos.activar(authController.anularSesionesYCookie)),
+);
+router.post('/2fa/desactivar', authenticate, limiteDosPasos, validate(dosPasos.esquemaDesactivar), asyncHandler(dosPasos.desactivar));
 
 // Cambiar la contraseña propia. Va acá y no en `users` porque las rutas de
 // `users` exigen tenant, y el superadministrador no tiene — era la única cuenta

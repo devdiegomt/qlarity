@@ -4,6 +4,7 @@ import { authenticate, authorize } from '../../shared/middleware/auth';
 import { asyncHandler } from '../../shared/utils/asyncHandler';
 import { conBypassRls } from '../../shared/middleware/rls';
 import { validate, validarUuid, schemas } from '../../shared/middleware/validate';
+import { exigirDosPasosSuperadmin } from '../auth/dosPasos';
 
 const router = Router();
 router.use(authenticate, authorize('super_admin'));
@@ -11,6 +12,11 @@ router.use(authenticate, authorize('super_admin'));
 // Ver todos los lavaderos es, literalmente, para lo que existe este módulo. Acá
 // el control es `authorize('super_admin')`, no RLS.
 router.use(conBypassRls('super admin: administra todos los tenants'));
+
+// La cuenta que ve todos los lavaderos no entra sólo con contraseña: sin la
+// verificación en dos pasos activa, nada de acá responde (403 2FA_REQUERIDA).
+// Va después de conBypassRls porque consulta `users`. Ver auth/dosPasos.ts.
+router.use(asyncHandler(exigirDosPasosSuperadmin));
 
 router.get('/dashboard',              asyncHandler(ctrl.dashboard));
 router.get('/tenants',                validate(schemas.queryListado, 'query'), asyncHandler(ctrl.listTenants));

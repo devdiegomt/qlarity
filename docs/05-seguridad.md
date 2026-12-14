@@ -927,6 +927,52 @@ las de las listas más usadas (`12345678`, `colombia123`, `admin123`,
 igual al correo o al nombre. Aplica al registro, al crear un usuario, al
 cambiarla y al restablecerla.
 
+### Verificación en dos pasos
+
+Ver `modules/auth/dosPasos.ts`. Además de la contraseña, un código de 6 dígitos
+que genera una app autenticadora (Google Authenticator, Microsoft
+Authenticator, 1Password…) y cambia cada 30 segundos (TOTP, RFC 6238).
+
+- **Cualquier usuario** la puede activar en «Mi cuenta». Para el
+  **superadministrador es obligatoria**: nada de `/api/superadmin` responde
+  hasta que la active (`403`, `details.codigo = '2FA_REQUERIDA'`), y el panel
+  lo manda a «Mi cuenta». Se consulta la base en cada petición, no el token.
+- **Activar** pide la contraseña (con un access token robado no se puede atar
+  la cuenta a otro teléfono), muestra el QR —dibujado en el navegador, la
+  semilla no pasa por ningún servicio de QR— y se confirma con el primer código.
+  Entrega **10 códigos de respaldo** que se ven una sola vez y **cierra todas las
+  sesiones**: una abierta antes con la contraseña sola no queda viva.
+- **Entrar**: con la verificación activa, `/auth/login` no abre sesión; devuelve
+  un desafío firmado que vale 5 minutos, y la sesión se abre en
+  `/auth/2fa/verificar` con el código o uno de respaldo. El desafío se firma con
+  una llave derivada del `JWT_SECRET`, distinta de la de las sesiones (no sirve
+  como access token), y deja de servir si la contraseña cambia.
+- **Desactivar** pide la contraseña y un código.
+
+Defensas: la semilla se guarda cifrada con `ENCRYPTION_KEY`; de los códigos de
+respaldo solo queda el hash. Un código **no sirve dos veces** aunque siga
+vigente (`totp_ultimo_paso`, actualizado de forma atómica), y cada código de
+respaldo sirve una vez. **Cinco códigos equivocados bloquean el segundo paso de
+esa cuenta 15 minutos**, vengan de donde vengan, además del tope por IP.
+Restablecer la contraseña **no** la desactiva.
+
+`SUPERADMIN_2FA=opcional` existe solo para las pruebas automáticas; el servidor
+no arranca con ese valor en producción.
+
+**Si alguien pierde el teléfono y los códigos de respaldo**, se desactiva a mano
+en Supabase (SQL Editor), después de confirmar por otro medio que es esa persona:
+
+```sql
+UPDATE users
+   SET totp_activo = false, totp_secreto = NULL, totp_respaldo = NULL,
+       totp_ultimo_paso = NULL, totp_activado_at = NULL,
+       totp_fallos = 0, totp_bloqueado_hasta = NULL
+ WHERE email = 'correo@de.la.persona';
+```
+
+Si es el superadministrador, al entrar tendrá que activarla de nuevo antes de
+usar el panel de administración.
+
 ## 6. Facturación electrónica (DIAN)
 
 La emisión se delega en **Alegra**, que es el proveedor tecnológico autorizado.
@@ -1194,7 +1240,7 @@ personales van en el cuerpo, no en la query string.
 | 4 | Inyección SQL | Todas las consultas usan parámetros (`$1`). Lo dinámico (`WHERE` armados, columnas) sale de texto fijo del código, nunca de la petición. Revisado con grep. |
 | 5 | Prompt injection | El bot de WhatsApp con IA solo clasifica la intención y extrae datos. Las acciones las hace el backend con la identidad del remitente que manda WhatsApp, no con lo que diga el mensaje. **Arreglado:** el estado de un turno por placa ya no responde por vehículos ajenos (`getAppointmentStatus`). |
 | 6 | DDoS | Cloudflare delante de la API; límites por IP y por usuario (`limiteGlobal.ts`); `limit` de paginación con tope de 200; cuerpo JSON de máximo 1 MB. |
-| 7 | Fuerza bruta | Login: 5 intentos fallidos cada 15 minutos por correo e IP. Restablecer: 10 cada 15 minutos por IP. Captcha en reservas, registro y «olvidé». |
+| 7 | Fuerza bruta | Login: 5 intentos fallidos cada 15 minutos por correo e IP. Segundo paso: 5 códigos equivocados bloquean la cuenta 15 minutos. Restablecer: 10 cada 15 minutos por IP. Captcha en reservas, registro y «olvidé». |
 | 8 | Backdoor | No hay usuarios ni rutas escondidas. **Arreglado:** los seeds de demostración (`admin123`) se niegan a correr en producción. El diagnóstico de proxy está apagado por defecto. |
 | 9 | Bucket público | Las fotos se sirven con URL firmada y temporal. El bucket de Supabase debe ser privado (revisarlo con el SQL de abajo). |
 | 10 | Fuga de datos | RLS forzado con `carwash_app` y `tenant_id` explícito en cada consulta; logs sin datos de la URL (`urlParaLog`); exportación solo para el administrador; datos de tarjeta cifrados. |
@@ -1207,7 +1253,7 @@ personales van en el cuerpo, no en la query string.
 | 17 | Clickjacking | `frame-ancestors 'none'` y `X-Frame-Options: DENY` en el panel; helmet en la API. |
 | 18 | Bots | Turnstile en reservas y, **desde ahora**, en el registro y en «olvidé mi contraseña»; límites por teléfono en reservas. |
 | 19 | Paquete infectado | Lockfiles con `npm ci`; copia revisada de `epayco.min.js` con huella; **Dependabot** semanal; `npm audit fix` aplicado. Pendientes con cambios grandes: zod 4 y react-router 7. |
-| 20 | Admin sin contraseña | No hay cuentas sin contraseña. El superadministrador se crea con `SUPER_ADMIN_PASSWORD`. Pendiente: 2FA para el superadministrador. |
+| 20 | Admin sin contraseña | No hay cuentas sin contraseña. El superadministrador se crea con `SUPER_ADMIN_PASSWORD` y **no usa el panel de administración sin verificación en dos pasos** (ver «Verificación en dos pasos»); cualquier usuario la puede activar. |
 | 21 | Base de datos sin RLS | `FORCE ROW LEVEL SECURITY` en todas las tablas con `tenant_id`, y en las globales; el servidor avisa al arrancar si RLS no se aplica; `anon`/`authenticated` sin permisos. |
 | 22 | Suplantación | Una prueba por número de celular; el correo del registro no se verifica todavía (pendiente cuando haya correo). |
 | 23 | Zero-day | Dependabot y actualizaciones; CSP; RLS como segunda barrera aunque falle una consulta; Sentry y logs para notarlo. |
