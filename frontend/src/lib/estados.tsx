@@ -69,7 +69,7 @@ export function PuntoEstado({ status }: { status: AppointmentStatus }) {
 export function PastillaEstado({ status }: { status: AppointmentStatus }) {
   const e = ESTADOS[status] ?? ESTADOS.pending;
   return (
-    <span className={`inline-flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded ${e.pastilla}`}>
+    <span className={`inline-flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded-sm ${e.pastilla}`}>
       <PuntoEstado status={status} />
       {e.label}
     </span>

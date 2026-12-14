@@ -153,7 +153,7 @@ export default function PaymentModal({ appointment, onClose, onSaved }: PaymentM
             <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400">$</span>
             <input title="Monto en pesos" type="number" inputMode="numeric" value={amountPesos}
               onChange={(e) => setAmountPesos(Number(e.target.value))}
-              className="w-full pl-7 pr-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 outline-none" />
+              className="w-full pl-7 pr-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 outline-hidden" />
           </div>
         </div>}
 
@@ -175,7 +175,7 @@ export default function PaymentModal({ appointment, onClose, onSaved }: PaymentM
           <label className="block text-xs font-medium text-gray-600 mb-1">Notas (opcional)</label>
           <input type="text" value={notes} onChange={(e) => setNotes(e.target.value)}
             placeholder="Ej: Pagó con billete de 50.000"
-            className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 outline-none" />
+            className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 outline-hidden" />
         </div>
 
         <button onClick={handleSave} disabled={loading || (!sinCobrarLavado && !amountCentavos)}

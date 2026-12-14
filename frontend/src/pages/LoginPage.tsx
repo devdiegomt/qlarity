@@ -90,7 +90,7 @@ export default function LoginPage() {
                 inputMode="text"
                 autoComplete="one-time-code"
                 maxLength={20}
-                className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand-600 focus:border-transparent outline-none transition text-lg tracking-widest text-gray-900 placeholder:text-gray-400 placeholder:text-sm placeholder:tracking-normal"
+                className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand-600 focus:border-transparent outline-hidden transition text-lg tracking-widest text-gray-900 placeholder:text-gray-400 placeholder:text-sm placeholder:tracking-normal"
                 placeholder="123456"
               />
               <p className="text-xs text-gray-500 mt-2">
@@ -120,7 +120,7 @@ export default function LoginPage() {
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 autoComplete="email"
-                className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand-600 focus:border-transparent outline-none transition text-sm text-gray-900 placeholder:text-gray-400"
+                className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand-600 focus:border-transparent outline-hidden transition text-sm text-gray-900 placeholder:text-gray-400"
                 placeholder="tu@correo.com"
               />
             </div>
@@ -136,7 +136,7 @@ export default function LoginPage() {
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 autoComplete="current-password"
-                className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand-600 focus:border-transparent outline-none transition text-sm text-gray-900 placeholder:text-gray-400"
+                className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand-600 focus:border-transparent outline-hidden transition text-sm text-gray-900 placeholder:text-gray-400"
                 placeholder="••••••••"
               />
               <p className="text-right mt-2">

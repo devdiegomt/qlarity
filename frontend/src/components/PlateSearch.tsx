@@ -113,7 +113,7 @@ export default function PlateSearch() {
             onChange={(e) => setQuery(e.target.value.toUpperCase())}
             onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
             placeholder="Buscar por placa..."
-            className="flex-1 min-w-0 bg-transparent text-lg font-mono font-semibold tracking-[0.12em] text-gray-900 outline-none uppercase placeholder:font-sans placeholder:font-normal placeholder:tracking-normal placeholder:text-sm placeholder:text-gray-400"
+            className="flex-1 min-w-0 bg-transparent text-lg font-mono font-semibold tracking-[0.12em] text-gray-900 outline-hidden uppercase placeholder:font-sans placeholder:font-normal placeholder:tracking-normal placeholder:text-sm placeholder:text-gray-400"
             maxLength={7}
           />
           <button
@@ -139,7 +139,7 @@ export default function PlateSearch() {
               <div className="bg-gray-50 rounded-xl p-4">
                 <div className="flex items-center justify-between mb-2">
                   <Placa placa={result.vehicle.plate} className="!text-xl" />
-                  <span className="text-xs bg-gray-100 text-gray-700 px-2 py-1 rounded font-medium">
+                  <span className="text-xs bg-gray-100 text-gray-700 px-2 py-1 rounded-sm font-medium">
                     {result.vehicle.vehicle_type}
                   </span>
                 </div>

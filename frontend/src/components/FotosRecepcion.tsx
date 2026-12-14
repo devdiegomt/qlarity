@@ -184,7 +184,7 @@ export default function FotosRecepcion({ appointmentId, vehicleId, reclamoAbiert
               onChange={(e) => setReclamo((r) => ({ ...r, nota: e.target.value }))}
               rows={2}
               maxLength={500}
-              className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 bg-white focus:ring-2 focus:ring-brand-500 outline-none"
+              className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 bg-white focus:ring-2 focus:ring-brand-500 outline-hidden"
             />
             <div className="flex gap-2">
               <button type="button" onClick={() => void guardarReclamo(true)} className="text-sm font-semibold px-3 py-2 rounded-lg bg-brand-600 text-white hover:bg-brand-700">

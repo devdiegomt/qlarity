@@ -23,7 +23,7 @@ export interface Paquete {
 
 interface Servicio { id: string; name: string; price_sedan: number; es_adicional?: boolean; is_active?: boolean }
 
-const CAMPO = 'w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 outline-none bg-white';
+const CAMPO = 'w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 outline-hidden bg-white';
 
 export default function PaquetesTiquetera({ servicios }: { servicios: Servicio[] }) {
   const toast = useToast();

@@ -230,7 +230,7 @@ export const Badge: FC<{ children: ReactNode; variant?: BadgeVariant }> = ({
   variant = "default",
 }) => (
   <span
-    className={`inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded ${BADGE_STYLES[variant]}`}
+    className={`inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-sm ${BADGE_STYLES[variant]}`}
   >
     {children}
   </span>

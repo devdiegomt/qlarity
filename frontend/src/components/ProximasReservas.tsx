@@ -108,7 +108,7 @@ export default function ProximasReservas() {
                       <Placa placa={t.plate} />
                       <EtiquetaWeb source={t.source} />
                       {t.por_confirmar && (
-                        <span className="text-[0.68rem] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded border border-orange-600/50 text-orange-800 bg-orange-50">
+                        <span className="text-[0.68rem] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded-sm border border-orange-600/50 text-orange-800 bg-orange-50">
                           Por confirmar
                         </span>
                       )}

@@ -157,7 +157,7 @@ export default function BillingPage() {
             onClick={() => setTab(t.key)}
             className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-medium transition ${
               tab === t.key
-                ? "bg-white text-gray-900 shadow-sm"
+                ? "bg-white text-gray-900 shadow-xs"
                 : "text-gray-500 hover:text-gray-700"
             }`}
           >
@@ -284,7 +284,7 @@ function InvoicesTab({ onGoToPending }: { onGoToPending(): void }) {
                 setFilters((f) => ({ ...f, status: e.target.value }));
                 setPage(1);
               }}
-              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 outline-none bg-white"
+              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 outline-hidden bg-white"
             >
               <option value="">Todos</option>
               <option value="accepted">Aceptadas</option>
@@ -306,7 +306,7 @@ function InvoicesTab({ onGoToPending }: { onGoToPending(): void }) {
                 setFilters((f) => ({ ...f, from: e.target.value }));
                 setPage(1);
               }}
-              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 outline-none"
+              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 outline-hidden"
             />
           </div>
           <div>
@@ -321,7 +321,7 @@ function InvoicesTab({ onGoToPending }: { onGoToPending(): void }) {
                 setFilters((f) => ({ ...f, to: e.target.value }));
                 setPage(1);
               }}
-              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 outline-none"
+              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 outline-hidden"
             />
           </div>
           {(filters.status || filters.from || filters.to) && (
@@ -762,7 +762,7 @@ function InvoiceDetailModal({
             {data.invoice.cufe && (
               <div>
                 <p className="text-xs font-medium text-gray-500 mb-1">CUFE</p>
-                <p className="text-xs font-mono bg-gray-50 px-2 py-1.5 rounded break-all">
+                <p className="text-xs font-mono bg-gray-50 px-2 py-1.5 rounded-sm break-all">
                   {data.invoice.cufe}
                 </p>
               </div>
@@ -911,7 +911,7 @@ function CreditNoteModal({
             onChange={(e) => setReason(e.target.value)}
             placeholder="Ej: Servicio no prestado, cliente solicita devolución, error en datos…"
             rows={3}
-            className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 outline-none resize-none"
+            className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 outline-hidden resize-none"
           />
           <p className="text-xs text-gray-400 mt-1">
             Aparecerá como observación en la nota crédito.

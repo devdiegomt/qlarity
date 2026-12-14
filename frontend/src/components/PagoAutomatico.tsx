@@ -31,7 +31,7 @@ interface Estado {
   diasDeAviso?: number;
 }
 
-const campo = 'w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 outline-none bg-white';
+const campo = 'w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 outline-hidden bg-white';
 const FRANQUICIA: Record<string, string> = { visa: 'Visa', mastercard: 'Mastercard', amex: 'American Express', diners: 'Diners' };
 const nombreFranquicia = (f?: string | null) => (f ? (FRANQUICIA[f.toLowerCase()] ?? f) : 'Tarjeta');
 

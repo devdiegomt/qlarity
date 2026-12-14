@@ -34,7 +34,7 @@ const mensaje = (err: unknown, porDefecto: string) =>
   (err instanceof ApiError ? err.message : (err as Error).message) || porDefecto;
 
 const input =
-  'w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 outline-none';
+  'w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 outline-hidden';
 const botonPrincipal =
   'w-full py-2.5 bg-brand-600 hover:bg-brand-700 text-white font-semibold rounded-xl transition disabled:opacity-50 text-sm';
 

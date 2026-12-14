@@ -152,7 +152,7 @@ export default function ReportsPage() {
               onClick={() => setPeriod(p.key)}
               className={`px-4 py-2 rounded-md text-xs font-medium transition ${
                 period === p.key
-                  ? "bg-white text-gray-900 shadow-sm"
+                  ? "bg-white text-gray-900 shadow-xs"
                   : "text-gray-500"
               }`}
             >

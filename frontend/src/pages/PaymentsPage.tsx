@@ -96,7 +96,7 @@ export default function PaymentsPage() {
               key={r.key}
               onClick={() => { setRange(r.key); setPagination((p) => ({ ...p, page: 1 })); }}
               className={`px-3 py-1.5 rounded-md text-xs font-medium transition ${
-                range === r.key ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500'
+                range === r.key ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500'
               }`}
             >
               {r.label}

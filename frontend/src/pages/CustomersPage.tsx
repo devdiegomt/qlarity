@@ -157,7 +157,7 @@ export default function CustomersPage() {
         value={searchInput}
         onChange={(e) => setSearchInput(e.target.value)}
         placeholder="Buscar por nombre, teléfono, placa o cédula..."
-        className="w-full px-4 py-3 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 outline-none"
+        className="w-full px-4 py-3 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 outline-hidden"
       />
 
       {/* List */}
@@ -182,10 +182,10 @@ export default function CustomersPage() {
                 <p className="font-semibold text-sm text-gray-900">
                   {c.first_name} {c.last_name}
                   {c.bloqueado_web && (
-                    <span className="ml-2 text-xs bg-orange-50 text-orange-800 border border-orange-600/40 px-2 py-0.5 rounded">Sin reservas web</span>
+                    <span className="ml-2 text-xs bg-orange-50 text-orange-800 border border-orange-600/40 px-2 py-0.5 rounded-sm">Sin reservas web</span>
                   )}
                   {c.vehicle_count !== undefined && c.vehicle_count > 0 && (
-                    <span className="ml-2 text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded">
+                    <span className="ml-2 text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded-sm">
                       {c.vehicle_count} vehículo{c.vehicle_count > 1 ? 's' : ''}
                     </span>
                   )}
@@ -198,19 +198,19 @@ export default function CustomersPage() {
               <div className="flex gap-2 shrink-0">
                 <button
                   onClick={() => setTiqueteraDe({ id: c.id, nombre: `${c.first_name} ${c.last_name ?? ''}`.trim() })}
-                  className="text-xs text-brand-600 hover:text-brand-800 px-2 py-1 rounded transition"
+                  className="text-xs text-brand-600 hover:text-brand-800 px-2 py-1 rounded-sm transition"
                 >
                   Tiquetera
                 </button>
                 <button
                   onClick={() => openEdit(c)}
-                  className="text-xs text-brand-600 hover:text-brand-800 px-2 py-1 rounded transition"
+                  className="text-xs text-brand-600 hover:text-brand-800 px-2 py-1 rounded-sm transition"
                 >
                   Editar
                 </button>
                 <button
                   onClick={() => setDeleteId(c.id)}
-                  className="text-xs text-red-700 hover:text-red-800 px-2 py-1 rounded transition"
+                  className="text-xs text-red-700 hover:text-red-800 px-2 py-1 rounded-sm transition"
                 >
                   Eliminar
                 </button>
@@ -333,7 +333,7 @@ function FormInput({ label, value, onChange, type = 'text', placeholder, autoFoc
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         autoFocus={autoFocus}
-        className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 outline-none"
+        className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 outline-hidden"
       />
     </div>
   );

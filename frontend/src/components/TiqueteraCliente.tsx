@@ -94,7 +94,7 @@ export default function TiqueteraCliente({ cliente, onClose }: { cliente: { id: 
                 aria-label="Paquete"
                 value={paqueteId}
                 onChange={(e) => setPaqueteId(e.target.value)}
-                className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm bg-white focus:ring-2 focus:ring-brand-500 outline-none"
+                className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm bg-white focus:ring-2 focus:ring-brand-500 outline-hidden"
               >
                 {paquetes.map((p) => (
                   <option key={p.id} value={p.id}>{p.nombre} · {formatCOP(p.precio)}</option>

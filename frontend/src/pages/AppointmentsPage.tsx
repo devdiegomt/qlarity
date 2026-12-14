@@ -171,7 +171,7 @@ export default function AppointmentsPage() {
             type="date"
             value={selectedDate}
             onChange={(e) => setSelectedDate(e.target.value)}
-            className="text-sm border border-gray-200 rounded-lg px-3 py-2 focus:ring-2 focus:ring-brand-500 outline-none"
+            className="text-sm border border-gray-200 rounded-lg px-3 py-2 focus:ring-2 focus:ring-brand-500 outline-hidden"
           />
           <button
             onClick={() => setShowModal(true)}
@@ -318,7 +318,7 @@ function AppointmentCard({
             <PastillaEstado status={a.status} />
             <EtiquetaWeb source={a.source} />
             {a.por_confirmar && a.status === "pending" && (
-              <span className="text-[0.68rem] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded border border-orange-600/50 text-orange-800 bg-orange-50">
+              <span className="text-[0.68rem] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded-sm border border-orange-600/50 text-orange-800 bg-orange-50">
                 Por confirmar
               </span>
             )}
@@ -334,7 +334,7 @@ function AppointmentCard({
                 </span>
               )}
             {a.bay_number && (
-              <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded">
+              <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-sm">
                 B{a.bay_number}
               </span>
             )}

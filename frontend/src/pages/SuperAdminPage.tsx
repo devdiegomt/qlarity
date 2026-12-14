@@ -271,7 +271,7 @@ export default function SuperAdminPage() {
             onClick={() => setTab(t.key)}
             className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-sm font-medium transition ${
               tab === t.key
-                ? "bg-gray-50 text-gray-900 shadow-sm"
+                ? "bg-gray-50 text-gray-900 shadow-xs"
                 : "text-gray-500 hover:text-gray-700"
             }`}
           >
@@ -588,7 +588,7 @@ function TenantsTab() {
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder="Nombre, slug, email o NIT"
-              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-gray-900 outline-none"
+              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-gray-900 outline-hidden"
             />
           </div>
           <div>
@@ -602,7 +602,7 @@ function TenantsTab() {
                 setFilters((f) => ({ ...f, plan: e.target.value }));
                 setPage(1);
               }}
-              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-gray-900 outline-none bg-white"
+              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-gray-900 outline-hidden bg-white"
             >
               <option value="">Todos</option>
               {(Object.keys(NOMBRE_PLAN) as PlanId[]).map((id) => (
@@ -621,7 +621,7 @@ function TenantsTab() {
                 setFilters((f) => ({ ...f, status: e.target.value }));
                 setPage(1);
               }}
-              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-gray-900 outline-none bg-white"
+              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-gray-900 outline-hidden bg-white"
             >
               <option value="">Todos</option>
               <option value="active">Activos</option>
@@ -883,7 +883,7 @@ function TenantDetailModal({
                   title="Selecciona un plan"
                   value={newPlan}
                   onChange={(e) => setNewPlan(e.target.value as PlanId)}
-                  className="flex-1 px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none"
+                  className="flex-1 px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-hidden"
                 >
                   {/* Sólo los que se ofrecen, más el actual: el backend no deja
                       pasar a un lavadero a un plan desactivado. */}
@@ -1428,7 +1428,7 @@ function PlanEditModal({
             title={form.name}
             value={form.name}
             onChange={(e) => set("name", e.target.value)}
-            className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-gray-900 outline-none"
+            className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-gray-900 outline-hidden"
           />
         </div>
 
@@ -1441,7 +1441,7 @@ function PlanEditModal({
             type="number"
             value={form.priceMonthly}
             onChange={(e) => set("priceMonthly", e.target.value)}
-            className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-gray-900 outline-none"
+            className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-gray-900 outline-hidden"
           />
           <p className="text-xs text-gray-400 mt-1">
             {formatCOP(parseInt(String(form.priceMonthly), 10) || 0)} mostrado
@@ -1639,7 +1639,7 @@ function NumField({
         value={value}
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-gray-900 outline-none"
+        className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-gray-900 outline-hidden"
       />
     </div>
   );

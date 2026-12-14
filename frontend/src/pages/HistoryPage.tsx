@@ -166,7 +166,7 @@ export default function HistoryPage() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Buscar por placa, nombre, teléfono o cédula..."
-            className="w-full px-4 py-3 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 outline-none"
+            className="w-full px-4 py-3 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 outline-hidden"
             autoFocus
           />
           {searchResults ? (
@@ -179,7 +179,7 @@ export default function HistoryPage() {
                       <button
                         key={v.id}
                         onClick={() => openVehicle(v.plate)}
-                        className="w-full bg-white rounded-xl border border-gray-100 p-4 text-left hover:shadow-sm transition"
+                        className="w-full bg-white rounded-xl border border-gray-100 p-4 text-left hover:shadow-xs transition"
                       >
                         <div className="flex items-center justify-between">
                           <div>
@@ -204,7 +204,7 @@ export default function HistoryPage() {
                       <button
                         key={c.id}
                         onClick={() => openCustomer(c.id)}
-                        className="w-full bg-white rounded-xl border border-gray-100 p-4 text-left hover:shadow-sm transition"
+                        className="w-full bg-white rounded-xl border border-gray-100 p-4 text-left hover:shadow-xs transition"
                       >
                         <div className="flex items-center justify-between">
                           <div>
@@ -252,7 +252,7 @@ function VehicleHistory({ data, onCustomerClick }: VehicleHistoryProps) {
       <div className="bg-white rounded-xl border border-gray-100 p-5">
         <div className="flex items-center justify-between mb-2">
           <Placa placa={vehicle.plate} className="!text-2xl" />
-          <span className="text-xs bg-gray-100 text-gray-700 px-3 py-1 rounded font-medium">
+          <span className="text-xs bg-gray-100 text-gray-700 px-3 py-1 rounded-sm font-medium">
             {vehicle.vehicle_type}
           </span>
         </div>
@@ -332,7 +332,7 @@ function CustomerHistory({ data, onVehicleClick }: CustomerHistoryProps) {
             <button
               key={v.id}
               onClick={() => onVehicleClick(v.plate)}
-              className="shrink-0 bg-white rounded-xl border border-gray-100 px-4 py-3 text-left hover:shadow-sm transition"
+              className="shrink-0 bg-white rounded-xl border border-gray-100 px-4 py-3 text-left hover:shadow-xs transition"
             >
               <Placa placa={v.plate} />
               <p className="text-xs text-gray-500">{v.brand} {v.model}</p>

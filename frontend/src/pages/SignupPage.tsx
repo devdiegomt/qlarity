@@ -466,13 +466,13 @@ function ServicesStep({ services, onUpdate, onAdd, onRemove, onFinish, submittin
                   value={s.name}
                   onChange={(e) => onUpdate(idx, 'name', e.target.value)}
                   placeholder="Nombre del servicio"
-                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-semibold focus:ring-2 focus:ring-brand-500 outline-none bg-white"
+                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-semibold focus:ring-2 focus:ring-brand-500 outline-hidden bg-white"
                 />
                 <input
                   value={s.description}
                   onChange={(e) => onUpdate(idx, 'description', e.target.value)}
                   placeholder="Descripción (opcional)"
-                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-xs text-gray-600 focus:ring-2 focus:ring-brand-500 outline-none bg-white"
+                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-xs text-gray-600 focus:ring-2 focus:ring-brand-500 outline-hidden bg-white"
                 />
               </div>
               {services.length > 1 && (
@@ -495,7 +495,7 @@ function ServicesStep({ services, onUpdate, onAdd, onRemove, onFinish, submittin
                   type="number"
                   value={s.estimatedMinutes}
                   onChange={(e) => onUpdate(idx, 'estimatedMinutes', e.target.value)}
-                  className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-xs focus:ring-2 focus:ring-brand-500 outline-none bg-white"
+                  className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-xs focus:ring-2 focus:ring-brand-500 outline-hidden bg-white"
                   min={5}
                   max={600}
                 />
@@ -551,7 +551,7 @@ function Field({ label, value, onChange, type = 'text', placeholder, autoFocus, 
         autoComplete={autoComplete}
         min={min}
         max={max}
-        className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 outline-none transition"
+        className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 outline-hidden transition"
       />
     </div>
   );
@@ -573,7 +573,7 @@ function PriceField({ label, value, onChange }: PriceFieldProps) {
         onChange={(e) => onChange(e.target.value)}
         placeholder="0"
         min={0}
-        className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-xs focus:ring-2 focus:ring-brand-500 outline-none bg-white"
+        className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-xs focus:ring-2 focus:ring-brand-500 outline-hidden bg-white"
       />
     </div>
   );
