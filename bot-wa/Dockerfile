@@ -3,7 +3,7 @@
 # Baileys WhatsApp bot (TypeScript)
 # =============================================================================
 
-FROM node:20-alpine AS builder
+FROM node:22-alpine AS builder
 
 WORKDIR /app
 COPY package.json package-lock.json* ./
@@ -14,7 +14,7 @@ RUN npm run build
 
 # ---------------------------------------------------------------------------
 
-FROM node:20-alpine AS runner
+FROM node:22-alpine AS runner
 
 RUN addgroup -g 1001 -S appgroup && adduser -S appuser -u 1001 -G appgroup
 
