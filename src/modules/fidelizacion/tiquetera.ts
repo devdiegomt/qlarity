@@ -20,7 +20,7 @@ import { getTenantToday } from '../../shared/utils/dateUtils';
 
 type Consulta = typeof db.query;
 
-const uuid = z.string().uuid();
+const uuid = z.guid();
 
 export const esquemaPaquete = z.object({
   nombre: z.string().trim().min(2, 'Ponle un nombre').max(100),
@@ -34,7 +34,7 @@ export const esquemaPaqueteParche = esquemaPaquete.partial().extend({ activo: z.
 export const esquemaVenta = z.object({
   paqueteId: uuid,
   metodoPago: z.enum(['cash', 'nequi', 'daviplata', 'transfer', 'card'], {
-    errorMap: () => ({ message: 'Método de pago inválido' }),
+    error: 'Método de pago inválido',
   }),
 });
 

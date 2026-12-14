@@ -22,7 +22,7 @@ import { normalizarTelefono } from '../utils/telefono';
 
 // ─── Helpers reutilizables ────────────────────────────────────────────────────
 
-const uuid = z.string().uuid('ID inválido');
+const uuid = z.guid('ID inválido');
 
 /** Placa colombiana: 3 letras + 2-3 dígitos + 0-1 letra (motos) */
 const plate = z
@@ -102,7 +102,9 @@ const optEmailParche = z
   .nullable()
   .optional();
 
-const priceCents = z.number().int().min(0, 'El precio no puede ser negativo').default(0);
+const precio = z.number().int().min(0, 'El precio no puede ser negativo');
+/** Para crear: si no viene, 0. **No usar en un PATCH** (ver `precio`). */
+const priceCents = precio.default(0);
 
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato: YYYY-MM-DD');
 
@@ -240,7 +242,7 @@ export const schemas = {
   statusChange: z.object({
     status: z.enum(
       ['pending', 'in_progress', 'done', 'delivered', 'cancelled', 'no_show'],
-      { errorMap: () => ({ message: 'Estado inválido' }) },
+      { error: 'Estado inválido' },
     ),
     notes: optStr(500),
   }),
@@ -251,9 +253,7 @@ export const schemas = {
     // confirma en el formulario después de mostrarle al cliente el aviso del
     // lavadero; sin ella no se crea. Ver docs/05-seguridad.md §5.
     autorizaDatos: z.literal(true, {
-      errorMap: () => ({
-        message: 'Falta la autorización del cliente para guardar sus datos (Ley 1581). Muéstrale el aviso de privacidad y confírmala.',
-      }),
+      error: 'Falta la autorización del cliente para guardar sus datos (Ley 1581). Muéstrale el aviso de privacidad y confírmala.',
     }),
     firstName: str(80),
     lastName: optStr(80),
@@ -302,7 +302,7 @@ export const schemas = {
     tiqueteraId: uuid.optional(),
     paymentMethod: z.enum(
       ['cash', 'nequi', 'daviplata', 'transfer', 'card'],
-      { errorMap: () => ({ message: 'Método de pago inválido' }) },
+      { error: 'Método de pago inválido' },
     ),
     notes: optStr(500),
   }),
@@ -343,7 +343,7 @@ export const schemas = {
     // (Ley 1581): sin eso no se crea la cuenta.
     captcha: z.string().max(4096).optional(),
     aceptaPolitica: z.literal(true, {
-      errorMap: () => ({ message: 'Para crear la cuenta hay que aceptar la política de tratamiento de datos.' }),
+      error: 'Para crear la cuenta hay que aceptar la política de tratamiento de datos.',
     }),
     businessName: str(150),
     nit: optStr(20),
@@ -440,15 +440,18 @@ export const schemas = {
     })
     .passthrough(),
 
+  // Precios con `precio`, no con `priceCents`: desde zod 4 un `.default()`
+  // envuelto en `.optional()` se aplica igual, y editar sólo el nombre de un
+  // servicio le ponía todos los precios en 0.
   serviceUpdate: z
     .object({
       name: str(100).optional(),
       description: optStrParche(500),
-      priceSedan: priceCents.optional(),
-      priceSuv: priceCents.optional(),
-      priceCamioneta: priceCents.optional(),
-      priceMoto: priceCents.optional(),
-      pricePickup: priceCents.optional(),
+      priceSedan: precio.optional(),
+      priceSuv: precio.optional(),
+      priceCamioneta: precio.optional(),
+      priceMoto: precio.optional(),
+      pricePickup: precio.optional(),
       estimatedMinutes: z.number().int().min(5).max(600).optional(),
       sortOrder: z.number().int().min(0).max(100).optional(),
       esAdicional: z.boolean().optional(),
