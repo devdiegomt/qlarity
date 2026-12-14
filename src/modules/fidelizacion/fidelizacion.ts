@@ -16,6 +16,7 @@ import { getTenantToday } from '../../shared/utils/dateUtils';
 import type { Request, Response } from 'express';
 import * as db from '../../shared/db';
 import { AppError } from '../../shared/middleware/errorHandler';
+import { param } from '../../shared/http/param';
 
 type Consulta = typeof db.query;
 
@@ -84,7 +85,7 @@ export async function fidelidadDeTurno(req: Request, res: Response): Promise<voi
 export async function fidelidadDeCliente(req: Request, res: Response): Promise<void> {
   const { rows } = await db.query('SELECT 1 FROM customers WHERE id = $1 AND tenant_id = $2', [req.params.id, req.tenantId]);
   if (!rows[0]) throw new AppError('Cliente no encontrado', 404);
-  res.json(await sellosDe(req.tenantId!, req.params.id));
+  res.json(await sellosDe(req.tenantId!, param(req, 'id')));
 }
 
 /** No se vuelve a sugerir invitar al mismo cliente antes de esto. */
@@ -161,6 +162,6 @@ export async function marcarInvitado(req: Request, res: Response): Promise<void>
     telefono: rows[0].phone,
     lavadero: rows[0].lavadero,
     slug: rows[0].slug,
-    sellos: await sellosDe(req.tenantId!, req.params.id),
+    sellos: await sellosDe(req.tenantId!, param(req, 'id')),
   });
 }

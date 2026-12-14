@@ -6,6 +6,7 @@ import { anonimizarCliente } from '../../shared/db/retencion';
 import { valorDeCampo } from '../../shared/utils/telefono';
 import type { CustomerRow, VehicleRow } from '../../types/entities';
 import type { CustomerCreateBody } from '../../shared/middleware/validate';
+import { param } from '../../shared/http/param';
 
 // ─── GET /api/customers ───────────────────────────────────────────────────────
 
@@ -166,7 +167,7 @@ export async function remove(req: Request, res: Response): Promise<void> {
  * Es irreversible, así que queda restringido a `admin`.
  */
 export async function anonimizar(req: Request, res: Response): Promise<void> {
-  const hecho = await anonimizarCliente(req.tenantId as string, req.params.id);
+  const hecho = await anonimizarCliente(req.tenantId as string, param(req, 'id'));
 
   if (!hecho) {
     // Distinguir las dos causas ayuda a quien atiende la solicitud: no es lo

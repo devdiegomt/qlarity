@@ -17,6 +17,7 @@ import { z } from 'zod';
 import * as db from '../../shared/db';
 import { AppError } from '../../shared/middleware/errorHandler';
 import { getTenantToday } from '../../shared/utils/dateUtils';
+import { param } from '../../shared/http/param';
 
 type Consulta = typeof db.query;
 
@@ -150,7 +151,7 @@ async function aplicables(tenantId: string, appointmentId: string, consulta: Con
 export async function tiqueterasDeTurno(req: Request, res: Response): Promise<void> {
   const { rows } = await db.query('SELECT 1 FROM appointments WHERE id = $1 AND tenant_id = $2', [req.params.id, req.tenantId]);
   if (!rows[0]) throw new AppError('Turno no encontrado', 404);
-  res.json(await aplicables(req.tenantId!, req.params.id));
+  res.json(await aplicables(req.tenantId!, param(req, 'id')));
 }
 
 /**

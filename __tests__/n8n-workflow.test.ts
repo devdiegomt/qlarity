@@ -74,7 +74,7 @@ beforeAll(async () => {
   );
   await fijarHoraDelTenantEnLaManana();
   await redis.flushdb();
-  await new Promise<void>((ok) => { server = app.listen(PORT, ok); });
+  await new Promise<void>((ok) => { server = app.listen(PORT, () => ok()); });
 });
 
 afterAll(async () => {
