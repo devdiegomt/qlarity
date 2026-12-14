@@ -213,7 +213,7 @@ jobs:
       # que hace falta para diagnosticar.
       - name: Log del backend, completo
         if: failure()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: backend-log-${{ matrix.navegador }}
           path: /tmp/backend.log
@@ -221,7 +221,7 @@ jobs:
 
       - name: Informe
         if: failure()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-report-${{ matrix.navegador }}
           path: frontend/playwright-report/

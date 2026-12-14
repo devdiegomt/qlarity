@@ -80,7 +80,7 @@ jobs:
         run: scripts/verificar-respaldo.sh respaldo/*.dump.gpg
 
       - name: Guardar
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: respaldo-${{ github.run_id }}
           path: respaldo/
