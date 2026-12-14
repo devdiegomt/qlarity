@@ -37,7 +37,7 @@ function leerGuardado(): Entradas {
 }
 
 const CAMPO =
-  'w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand-600 focus:border-transparent outline-none transition text-base text-gray-900';
+  'w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand-600 focus:border-transparent outline-hidden transition text-base text-gray-900';
 
 export default function CalculadoraPage() {
   const [e, setE] = useState<Entradas>(leerGuardado);
@@ -201,7 +201,7 @@ export default function CalculadoraPage() {
                 <dl className="space-y-2 text-sm">
                   {partes.map((p) => (
                     <div key={p.nombre} className="flex items-center gap-2">
-                      <span className={`w-2.5 h-2.5 rounded-sm ${p.color}`} aria-hidden="true" />
+                      <span className={`w-2.5 h-2.5 rounded-xs ${p.color}`} aria-hidden="true" />
                       <dt className="text-gray-600 flex-1">{p.nombre}</dt>
                       <dd className="font-mono text-gray-900">{pesos(p.valor)}</dd>
                     </div>
@@ -243,7 +243,7 @@ export default function CalculadoraPage() {
                   <dl className="mt-4 space-y-2 text-sm">
                     {partes.map((p) => (
                       <div key={p.nombre} className="flex items-center gap-2">
-                        <span className={`w-2.5 h-2.5 rounded-sm ${p.color}`} aria-hidden="true" />
+                        <span className={`w-2.5 h-2.5 rounded-xs ${p.color}`} aria-hidden="true" />
                         <dt className="text-gray-600 flex-1">{p.nombre}</dt>
                         <dd className="font-mono text-gray-900">{pesos(p.valor)}</dd>
                       </div>

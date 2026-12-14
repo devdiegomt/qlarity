@@ -34,7 +34,7 @@ export default function PistaPrimeraVez({ id, children }: { id: string; children
     <div className="flex items-start gap-3 rounded-xl border border-brand-300 bg-brand-50 px-4 py-3 text-sm text-gray-800" role="note" data-testid={`pista-${id}`}>
       <Lightbulb size={18} aria-hidden="true" className="text-brand-700 mt-0.5 shrink-0" />
       <div className="flex-1 min-w-0 leading-relaxed">{children}</div>
-      <button type="button" onClick={cerrar} aria-label="Entendido, ocultar esta pista" className="p-1 -m-1 text-gray-500 hover:text-gray-900 rounded">
+      <button type="button" onClick={cerrar} aria-label="Entendido, ocultar esta pista" className="p-1 -m-1 text-gray-500 hover:text-gray-900 rounded-sm">
         <X size={16} aria-hidden="true" />
       </button>
     </div>

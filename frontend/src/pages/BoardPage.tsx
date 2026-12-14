@@ -295,7 +295,7 @@ export default function BoardPage() {
               type="checkbox"
               checked={showDelivered}
               onChange={(e) => setShowDelivered(e.target.checked)}
-              className="rounded border-gray-300 text-brand-600 focus:ring-brand-500"
+              className="rounded-sm border-gray-300 text-brand-600 focus:ring-brand-500"
             />
             Mostrar entregados
           </label>
@@ -482,7 +482,7 @@ function KanbanCard({
           <Placa placa={a.plate} />
           <EtiquetaWeb source={a.source} />
           {a.por_confirmar && (
-            <span className="text-[0.68rem] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded border border-orange-600/50 text-orange-800 bg-orange-50">
+            <span className="text-[0.68rem] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded-sm border border-orange-600/50 text-orange-800 bg-orange-50">
               Por confirmar
             </span>
           )}
@@ -512,7 +512,7 @@ function KanbanCard({
         <p className="text-xs text-brand-800 mt-0.5">+ {a.adicionales!.map((x) => x.nombre).join(", ")}</p>
       )}
       {enAdicional(a) && (
-        <p className="mt-1.5 text-xs font-semibold text-gray-900 bg-brand-50 border border-brand-300 rounded px-2 py-1">
+        <p className="mt-1.5 text-xs font-semibold text-gray-900 bg-brand-50 border border-brand-300 rounded-sm px-2 py-1">
           Lavado listo · {a.adicionales!.map((x) => x.nombre).join(" y ")}
           <span className="block font-normal text-gray-600">
             Acompaña: {a.operator_first_name ?? "sin asignar"}
@@ -543,7 +543,7 @@ function KanbanCard({
               title="Asignar o cambiar el operador responsable de este turno"
               value={a.assigned_to ?? ""}
               onChange={(e) => onAssign(a.id, e.target.value)}
-              className="w-full text-xs border border-gray-200 rounded-md px-2 py-1.5 bg-white focus:ring-1 focus:ring-brand-500 outline-none"
+              className="w-full text-xs border border-gray-200 rounded-md px-2 py-1.5 bg-white focus:ring-1 focus:ring-brand-500 outline-hidden"
             >
               <option value="">Sin asignar</option>
               {operators.map((op) => (
@@ -557,7 +557,7 @@ function KanbanCard({
 
       {/* Bay number */}
       {a.bay_number && (
-        <span className="inline-block mt-1.5 text-xs bg-gray-100 text-gray-700 px-2 py-0.5 rounded font-medium">
+        <span className="inline-block mt-1.5 text-xs bg-gray-100 text-gray-700 px-2 py-0.5 rounded-sm font-medium">
           Bahía {a.bay_number}
         </span>
       )}
@@ -730,7 +730,7 @@ function DetailModal({
                   title="Asignar o cambiar el operador responsable de este turno"
                   value={data.assigned_to ?? ""}
                   onChange={(e) => onAssign(data.id, e.target.value)}
-                  className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2.5 bg-white focus:ring-2 focus:ring-brand-500 outline-none"
+                  className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2.5 bg-white focus:ring-2 focus:ring-brand-500 outline-hidden"
                 >
                   <option value="">Sin asignar</option>
                   {operators.map((op) => (

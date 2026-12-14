@@ -89,7 +89,7 @@ function duracion(min: number): string {
 }
 
 const CAMPO =
-  'w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand-600 focus:border-transparent outline-none transition text-base text-gray-900 placeholder:text-gray-400';
+  'w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand-600 focus:border-transparent outline-hidden transition text-base text-gray-900 placeholder:text-gray-400';
 
 export default function ReservarPage() {
   const { slug = '' } = useParams();

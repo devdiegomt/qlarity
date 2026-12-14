@@ -8,7 +8,7 @@ import MarcaQ from '../components/MarcaQ';
 import { api } from '../lib/api';
 
 export const campoPublico =
-  'w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand-600 focus:border-transparent outline-none transition text-sm text-gray-900 placeholder:text-gray-400';
+  'w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand-600 focus:border-transparent outline-hidden transition text-sm text-gray-900 placeholder:text-gray-400';
 
 /** El marco de las páginas sin sesión (como el login). */
 export function MarcoPublico({ titulo, children }: { titulo: string; children: ReactNode }) {

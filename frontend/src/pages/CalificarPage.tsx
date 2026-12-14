@@ -129,7 +129,7 @@ export default function CalificarPage() {
               onChange={(x) => setComentario(x.target.value)}
               rows={3}
               maxLength={1000}
-              className="w-full px-4 py-3 bg-white border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand-600 focus:border-transparent outline-none text-base text-gray-900"
+              className="w-full px-4 py-3 bg-white border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand-600 focus:border-transparent outline-hidden text-base text-gray-900"
             />
 
             {error && (

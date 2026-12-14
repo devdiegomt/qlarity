@@ -50,5 +50,5 @@ export function Seccion({ titulo, children }: { titulo: string; children: ReactN
 /** Un dato del responsable; vacío se muestra resaltado como pendiente. */
 export function Dato({ valor, falta }: { valor: string | null | undefined; falta: string }) {
   if (valor && valor.trim()) return <strong className="font-semibold text-gray-900">{valor}</strong>;
-  return <mark className="bg-red-100 text-red-800 px-1 rounded">[por completar: {falta}]</mark>;
+  return <mark className="bg-red-100 text-red-800 px-1 rounded-sm">[por completar: {falta}]</mark>;
 }

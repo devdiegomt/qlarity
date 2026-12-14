@@ -97,7 +97,7 @@ export default function SettingsPage() {
             aria-label={t.label}
             aria-pressed={tab === t.key}
             className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-medium transition ${
-              tab === t.key ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
+              tab === t.key ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-700'
             }`}
           >
             <t.icon aria-hidden="true" size={16} strokeWidth={1.6} />
@@ -425,11 +425,11 @@ function ServicesTab() {
                 <div className="flex items-center gap-2">
                   <p className="font-semibold text-sm text-gray-900">{s.name}</p>
                   {s.es_adicional && (
-                    <span className="text-xs border border-brand-300 text-brand-800 bg-brand-50 px-2 py-0.5 rounded" title="Se suma a un lavado; no se reserva solo">
+                    <span className="text-xs border border-brand-300 text-brand-800 bg-brand-50 px-2 py-0.5 rounded-sm" title="Se suma a un lavado; no se reserva solo">
                       Adicional
                     </span>
                   )}
-                  {!s.is_active && <span className="text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded">Inactivo</span>}
+                  {!s.is_active && <span className="text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded-sm">Inactivo</span>}
                 </div>
                 {s.description && <p className="text-xs text-gray-500 mt-0.5">{s.description}</p>}
                 <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-xs text-gray-400">
@@ -619,7 +619,7 @@ function TeamTab() {
                   >
                     {ROLE_LABEL[u.role] ?? u.role}
                   </span>
-                  {!u.is_active && <span className="text-xs bg-red-100 text-red-600 px-2 py-0.5 rounded">Inactivo</span>}
+                  {!u.is_active && <span className="text-xs bg-red-100 text-red-600 px-2 py-0.5 rounded-sm">Inactivo</span>}
                 </div>
                 <p className="text-xs text-gray-500">{u.email} {u.phone ? `· ${u.phone}` : ''}</p>
                 {u.last_login_at && (
@@ -667,7 +667,7 @@ function TeamTab() {
             <select
               value={form.role}
               onChange={(e) => set('role', e.target.value as UserRole)}
-              className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 outline-none bg-white"
+              className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 outline-hidden bg-white"
               title="Seleccionar el rol del usuario"
             >
               <option value="operator">Operador</option>
@@ -709,7 +709,7 @@ function Field({ label, value, onChange, type = 'text', placeholder, autoFocus, 
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         autoFocus={autoFocus}
-        className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 outline-none"
+        className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 outline-hidden"
       />
     </div>
   );
@@ -868,7 +868,7 @@ function PlanTab() {
             )}
           </div>
           <span
-            className={`text-xs font-semibold px-2.5 py-1 rounded ${
+            className={`text-xs font-semibold px-2.5 py-1 rounded-sm ${
               sub.readOnly ? 'bg-red-100 text-red-800' : sub.status === 'trial' ? 'bg-brand-100 text-brand-800' : 'bg-green-100 text-green-800'
             }`}
           >
@@ -1035,7 +1035,7 @@ function PlanTab() {
                   {p.automatico ? ' · automático' : ''}
                   {p.prueba ? ' · prueba' : ''}
                 </span>
-                <span className={`text-xs font-semibold px-2 py-0.5 rounded ${ESTADO_PAGO[p.estado].clase}`}>{ESTADO_PAGO[p.estado].texto}</span>
+                <span className={`text-xs font-semibold px-2 py-0.5 rounded-sm ${ESTADO_PAGO[p.estado].clase}`}>{ESTADO_PAGO[p.estado].texto}</span>
               </li>
             ))}
           </ul>

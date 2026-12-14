@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { readFileSync } from 'node:fs';
 
@@ -63,6 +64,7 @@ function cspEnLaPagina(): Plugin {
 export default defineConfig({
   plugins: [
     react(),
+    tailwindcss(),
     cspEnLaPagina(),
     VitePWA({
       registerType: 'autoUpdate',

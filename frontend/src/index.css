@@ -6,9 +6,49 @@
 @import '@fontsource/ibm-plex-mono/500.css';
 @import '@fontsource/ibm-plex-mono/600.css';
 
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import 'tailwindcss';
+/* Los colores, tipografías y radios siguen en tailwind.config.js (ver ahí por
+   qué las escalas apuntan a variables). Tailwind 4 lo lee con @config. */
+@config '../tailwind.config.js';
+
+/* Interlineados como en Tailwind 3: un valor fijo (rem) por tamaño, no una
+   proporción. En el 4 `text-sm` deja `line-height: 1.43` y un hijo con tamaño
+   propio (`text-[0.68rem]`, las insignias y etiquetas) lo hereda escalado a su
+   letra más chica: filas y tarjetas quedaban unos píxeles más bajas en todo el
+   panel. Con esto se ven igual que antes. */
+@theme {
+  --text-xs--line-height: 1rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg--line-height: 1.75rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl--line-height: 2rem;
+  --text-3xl--line-height: 2.25rem;
+  --text-4xl--line-height: 2.5rem;
+  --text-5xl--line-height: 1;
+  --text-6xl--line-height: 1;
+  --text-7xl--line-height: 1;
+  --text-8xl--line-height: 1;
+  --text-9xl--line-height: 1;
+}
+
+/* Lo que Tailwind 3 hacía por defecto y el 4 ya no (guía de migración):
+   - El borde sin color tomaba gray-200; en el 4 toma el color del texto, y
+     todas las tarjetas con `border` a secas quedaban con borde claro.
+   - Los botones tenían cursor de mano; en el 4, el del sistema. */
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: rgb(var(--gray-200));
+  }
+  button:not(:disabled),
+  [role='button']:not(:disabled) {
+    cursor: pointer;
+  }
+}
 
 /* ─── Grafito latón ───────────────────────────────────────────────────────────
    Todas las clases de color de Tailwind apuntan a estas variables (ver
@@ -306,7 +346,7 @@
      Colores fijos a propósito: una placa es amarilla en cualquier tema. */
   .placa {
     display: inline-block;
-    font-family: theme('fontFamily.mono');
+    font-family: "IBM Plex Mono", ui-monospace, Menlo, monospace;
     font-weight: 600;
     letter-spacing: 0.08em;
     font-variant-numeric: tabular-nums;
@@ -339,10 +379,6 @@
   .scrollbar-thin::-webkit-scrollbar-thumb {
     background: rgb(var(--gray-300));
     border-radius: 2px;
-  }
-  /* Custom spinner */
-  .border-3 {
-    border-width: 3px;
   }
 }
 
