@@ -30,6 +30,7 @@
 import type { Request, Response, NextFunction } from 'express';
 import * as db from '../db';
 import logger from '../utils/logger';
+import { param } from '../http/param';
 
 /** Métodos que cambian algo. Un GET no se registra: son casi todo el tráfico. */
 const METODOS = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
@@ -75,7 +76,7 @@ const FORMA_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 
 function idDe(req: Request, cuerpoRespuesta: unknown): string | null {
   for (const clave of ['id', 'paymentId', 'customerId']) {
-    const valor = req.params[clave];
+    const valor = param(req, clave);
     if (valor && FORMA_UUID.test(valor)) return valor;
   }
 

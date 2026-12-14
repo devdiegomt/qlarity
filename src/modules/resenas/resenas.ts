@@ -21,6 +21,7 @@ import type { Request, Response } from 'express';
 import { z } from 'zod';
 import * as db from '../../shared/db';
 import { AppError } from '../../shared/middleware/errorHandler';
+import { param } from '../../shared/http/param';
 
 /** Forma del token: 22 caracteres base64url (128 bits). */
 export const FORMA_TOKEN = /^[A-Za-z0-9_-]{22}$/;
@@ -148,7 +149,7 @@ function vista(e: FilaEncuesta) {
 }
 
 export async function verEncuesta(req: Request, res: Response): Promise<void> {
-  res.json(vista(await leerEncuesta(req.params.token)));
+  res.json(vista(await leerEncuesta(param(req, 'token'))));
 }
 
 export const esquemaRespuesta = z.object({
@@ -165,7 +166,7 @@ export async function responder(req: Request, res: Response): Promise<void> {
       WHERE token = $1 AND answered_at IS NULL`,
     [req.params.token, estrellas, comentario || null],
   );
-  const e = await leerEncuesta(req.params.token);
+  const e = await leerEncuesta(param(req, 'token'));
   if (!rowCount) throw new AppError('Esta encuesta ya fue respondida. ¡Gracias!', 409, { codigo: 'YA_RESPONDIDA' });
   res.status(201).json(vista(e));
 }

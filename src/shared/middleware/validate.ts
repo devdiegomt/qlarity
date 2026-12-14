@@ -19,6 +19,7 @@ import { z } from 'zod';
 import type { Request, Response, NextFunction, RequestHandler } from 'express';
 import { AppError } from './errorHandler';
 import { normalizarTelefono } from '../utils/telefono';
+import { param } from '../http/param';
 
 // ─── Helpers reutilizables ────────────────────────────────────────────────────
 
@@ -581,7 +582,14 @@ export function validate<T extends z.ZodTypeAny>(
     }
 
     if (source === 'body') req.body = result.data as typeof req.body;
-    else if (source === 'query') req.query = result.data as typeof req.query;
+    else if (source === 'query') {
+      // En express 5 `req.query` es un getter sin setter: asignarlo lanza un
+      // TypeError (y la ruta respondía 500). Se define en la propia petición,
+      // que tapa al getter del prototipo.
+      Object.defineProperty(req, 'query', {
+        value: result.data, writable: true, configurable: true, enumerable: true,
+      });
+    }
     else req.params = result.data as typeof req.params;
 
     next();
@@ -606,7 +614,7 @@ export function validarUuid(...nombres: string[]): RequestHandler {
 
   return (req: Request, _res: Response, next: NextFunction): void => {
     for (const nombre of cuales) {
-      const valor = req.params[nombre];
+      const valor = param(req, nombre);
       // Ausente no es inválido: la misma ruta puede no traer ese parámetro.
       if (!valor) continue;
 

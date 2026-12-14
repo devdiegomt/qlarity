@@ -4,6 +4,7 @@ import * as db from '../../shared/db';
 import { AppError } from '../../shared/middleware/errorHandler';
 import type { VehicleRow, CustomerRow } from '../../types/entities';
 import type { VehicleCreateBody } from '../../shared/middleware/validate';
+import { param } from '../../shared/http/param';
 
 type VehicleWithCustomer = VehicleRow & {
   customer_first_name: string;
@@ -60,7 +61,7 @@ export async function getByPlate(req: Request, res: Response): Promise<void> {
      JOIN customers c ON c.id = v.customer_id
      WHERE UPPER(v.plate) = UPPER($1) AND v.tenant_id = $2 AND v.deleted_at IS NULL
      LIMIT 1`,
-    [req.params.plate.trim(), req.tenantId],
+    [param(req, 'plate').trim(), req.tenantId],
   );
 
   if (rows.length === 0) throw new AppError('Vehículo no encontrado', 404);

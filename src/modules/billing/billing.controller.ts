@@ -25,6 +25,7 @@ import { AppError } from '../../shared/middleware/errorHandler';
 import { encrypt, isEncrypted } from '../../shared/utils/crypto';
 import { archivarFactura, leerArtefacto } from './archivo';
 import type { TenantRow } from '../../types/entities';
+import { param } from '../../shared/http/param';
 
 // `alegra.client` y `billing.sync` aún viven como .js — usamos firmas mínimas tipadas
 // para que el TS-strict compile mientras se migran.
@@ -133,7 +134,7 @@ type PaymentWithJoinsRow = {
 // ─────────────────────────────────────────────────────────────────────────
 
 export async function generateInvoice(req: Request, res: Response): Promise<void> {
-  const { paymentId } = req.params;
+  const paymentId = param(req, 'paymentId');
 
   // 1. Obtener pago con todos los datos necesarios
   const { rows } = await db.query<PaymentWithJoinsRow>(
@@ -333,7 +334,7 @@ type InvoiceStatusRow = {
 };
 
 export async function getInvoiceStatus(req: Request, res: Response): Promise<void> {
-  const { paymentId } = req.params;
+  const paymentId = param(req, 'paymentId');
 
   const { rows } = await db.query<InvoiceStatusRow>(
     `SELECT p.invoice_id, p.invoice_number, p.invoice_cufe, p.invoice_pdf_url, p.invoice_status,
@@ -562,7 +563,7 @@ export async function listPendingPayments(req: Request, res: Response): Promise<
 }
 
 export async function createCreditNote(req: Request, res: Response): Promise<void> {
-  const { paymentId } = req.params;
+  const paymentId = param(req, 'paymentId');
   const { reason } = req.body as { reason?: string };
 
   const { rows } = await db.query<PaymentWithJoinsRow>(
@@ -629,7 +630,7 @@ export async function createCreditNote(req: Request, res: Response): Promise<voi
 // ─────────────────────────────────────────────────────────────────────────
 
 export async function retryInvoice(req: Request, res: Response): Promise<void> {
-  const { paymentId } = req.params;
+  const paymentId = param(req, 'paymentId');
 
   const { rows } = await db.query<{ invoice_status: string | null }>(
     'SELECT invoice_status FROM payments WHERE id = $1 AND tenant_id = $2',
