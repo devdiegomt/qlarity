@@ -13,6 +13,7 @@ import {
 } from './cookies';
 import { hashPassword } from '../../shared/utils/password';
 import type { UserRow, TenantRow } from '../../types/entities';
+import { crearDesafio, dosPasosObligatoria } from './dosPasos';
 
 // ─── Helpers JWT ─────────────────────────────────────────────────────────────
 
@@ -45,18 +46,32 @@ function hashToken(token: string): string {
 
 // ─── Login ───────────────────────────────────────────────────────────────────
 
+type LoginRow = UserRow & {
+  tenant_name: string | null;
+  tenant_slug: string | null;
+};
+
+const SELECT_LOGIN = `SELECT u.*, t.name AS tenant_name, t.slug AS tenant_slug
+     FROM users u
+     LEFT JOIN tenants t ON t.id = u.tenant_id`;
+
+/** El lavadero del usuario tiene que estar activo (el superadministrador no tiene). */
+async function exigirLavaderoActivo(user: LoginRow): Promise<void> {
+  if (!user.tenant_id) return;
+  const { rows: tenantRows } = await db.query<Pick<TenantRow, 'is_active'>>(
+    'SELECT is_active FROM tenants WHERE id = $1',
+    [user.tenant_id],
+  );
+  if (tenantRows.length === 0 || !tenantRows[0].is_active) {
+    throw new AppError('Tu cuenta de lavadero está desactivada', 403);
+  }
+}
+
 export async function login(req: Request, res: Response): Promise<void> {
   const { email, password } = req.body as { email: string; password: string };
 
-  type LoginRow = UserRow & {
-    tenant_name: string | null;
-    tenant_slug: string | null;
-  };
-
   const { rows } = await db.query<LoginRow>(
-    `SELECT u.*, t.name AS tenant_name, t.slug AS tenant_slug
-     FROM users u
-     LEFT JOIN tenants t ON t.id = u.tenant_id
+    `${SELECT_LOGIN}
      WHERE u.email = $1 AND u.is_active = true
      LIMIT 1`,
     [email.toLowerCase().trim()],
@@ -68,16 +83,35 @@ export async function login(req: Request, res: Response): Promise<void> {
   const validPassword = await bcrypt.compare(password, user.password_hash);
   if (!validPassword) throw new AppError('Credenciales inválidas', 401);
 
-  if (user.tenant_id) {
-    const { rows: tenantRows } = await db.query<Pick<TenantRow, 'is_active'>>(
-      'SELECT is_active FROM tenants WHERE id = $1',
-      [user.tenant_id],
-    );
-    if (tenantRows.length === 0 || !tenantRows[0].is_active) {
-      throw new AppError('Tu cuenta de lavadero está desactivada', 403);
-    }
+  await exigirLavaderoActivo(user);
+
+  // Con verificación en dos pasos, la contraseña sola no abre sesión: se
+  // devuelve un desafío y la sesión se abre en /auth/2fa/verificar con el
+  // código. Ver dosPasos.ts.
+  if (user.totp_activo) {
+    res.json({ requiere2fa: true, desafio: crearDesafio(user.id, user.password_hash) });
+    return;
   }
 
+  await emitirSesion(res, user);
+}
+
+/**
+ * Segundo paso del login: `dosPasos.verificar` ya comprobó el desafío y el
+ * código. Se vuelve a mirar que el usuario y su lavadero sigan activos.
+ */
+export async function emitirSesionPorId(_req: Request, res: Response, userId: string): Promise<void> {
+  const { rows } = await db.query<LoginRow>(
+    `${SELECT_LOGIN}
+     WHERE u.id = $1 AND u.is_active = true`,
+    [userId],
+  );
+  if (rows.length === 0) throw new AppError('Credenciales inválidas', 401);
+  await exigirLavaderoActivo(rows[0]);
+  await emitirSesion(res, rows[0]);
+}
+
+async function emitirSesion(res: Response, user: LoginRow): Promise<void> {
   const accessToken = generateAccessToken(user);
   const refreshToken = generateRefreshToken();
   const expiresAt = new Date();
@@ -245,10 +279,11 @@ export async function me(req: Request, res: Response): Promise<void> {
     phone: string | null; role: UserRow['role'];
     tenant_id: string | null; tenant_name: string | null;
     tenant_slug: string | null; tenant_plan: TenantRow['plan'] | null;
+    totp_activo: boolean;
   };
 
   const { rows } = await db.query<MeRow>(
-    `SELECT u.id, u.email, u.first_name, u.last_name, u.phone, u.role,
+    `SELECT u.id, u.email, u.first_name, u.last_name, u.phone, u.role, u.totp_activo,
             t.id AS tenant_id, t.name AS tenant_name,
             t.slug AS tenant_slug, t.plan AS tenant_plan
      FROM users u
@@ -270,6 +305,7 @@ export async function me(req: Request, res: Response): Promise<void> {
     tenant: user.tenant_id
       ? { id: user.tenant_id, name: user.tenant_name!, slug: user.tenant_slug!, plan: user.tenant_plan! }
       : null,
+    dosPasos: { activa: user.totp_activo, obligatoria: dosPasosObligatoria(user.role) },
   };
   res.json(response);
 }
@@ -331,10 +367,16 @@ export async function cambiarPropiaPassword(req: Request, res: Response): Promis
  * Cierra todas las sesiones de un usuario, en el acto. Vence también los
  * tokens rotados hace segundos, que todavía estarían en el margen.
  */
-async function anularSesiones(userId: string): Promise<void> {
+export async function anularSesiones(userId: string): Promise<void> {
   await db.query(
     `UPDATE refresh_tokens SET revoked_at = COALESCE(revoked_at, NOW()), expires_at = LEAST(expires_at, NOW())
       WHERE user_id = $1 AND expires_at > NOW()`,
     [userId],
   );
+}
+
+/** Para `dosPasos.activar`: cierra todas las sesiones, también la de quien la activa. */
+export async function anularSesionesYCookie(userId: string, res: Response): Promise<void> {
+  await anularSesiones(userId);
+  borrarRefreshCookie(res);
 }

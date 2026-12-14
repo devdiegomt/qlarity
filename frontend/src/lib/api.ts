@@ -42,7 +42,7 @@ const CABECERA_PANEL = 'x-panel-request';
  * Para el resto, un 401 se responde pidiendo un token nuevo con la cookie. Acá
  * no hay nada que renovar.
  */
-const ESTABLECEN_SESION = new Set(['/auth/login', '/auth/refresh']);
+const ESTABLECEN_SESION = new Set(['/auth/login', '/auth/refresh', '/auth/2fa/verificar']);
 
 /** En memoria a propósito. Ver la cabecera del archivo. */
 let accessToken: string | null = null;

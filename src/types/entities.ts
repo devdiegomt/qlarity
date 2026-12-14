@@ -87,6 +87,8 @@ export interface UserRow {
   is_active: boolean;
   last_login_at: Date | null;
   created_at: Date;
+  /** Verificación en dos pasos (migrate-dos-pasos). Ver modules/auth/dosPasos.ts. */
+  totp_activo?: boolean;
 }
 
 export interface CustomerRow {

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, type ReactNode } from "react";
 import { Building2, CalendarDays, CalendarRange, CarFront, Check, Columns3, CreditCard, Gift, Layers, LayoutDashboard, MessageCircle, ReceiptText, Sparkles, TrendingUp, UserRound, Users, Wallet, X, type LucideIcon } from 'lucide-react';
 import { api } from "../lib/api";
+import { Link } from "react-router-dom";
 import { formatCOP, formatDateTime } from "../lib/format";
 import {
   useToast,
@@ -237,6 +238,29 @@ const NOMBRE_PLAN: Record<PlanId, string> = {
 
 export default function SuperAdminPage() {
   const [tab, setTab] = useState<Tab>("dashboard");
+  // Sin verificación en dos pasos el backend no responde nada de acá (403
+  // 2FA_REQUERIDA): mejor decirlo una vez que llenar la pantalla de errores.
+  const [falta2fa, setFalta2fa] = useState(false);
+  useEffect(() => {
+    api<{ activa: boolean; obligatoria: boolean }>("/auth/2fa")
+      .then((e) => setFalta2fa(e.obligatoria && !e.activa))
+      .catch(() => {});
+  }, []);
+
+  if (falta2fa) {
+    return (
+      <div className="max-w-md mx-auto bg-white rounded-2xl border border-gray-100 p-6 space-y-3 text-center">
+        <h1 className="text-lg font-semibold text-gray-900">Activa la verificación en dos pasos</h1>
+        <p className="text-sm text-gray-500">
+          El panel de administración ve todos los lavaderos, así que no abre sólo con la contraseña.
+          Actívala en «Mi cuenta» con una app autenticadora; toma un minuto.
+        </p>
+        <Link to="/admin/cuenta" className="inline-block px-4 py-2.5 bg-brand-600 hover:bg-brand-700 text-white font-semibold rounded-xl text-sm">
+          Ir a Mi cuenta
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">

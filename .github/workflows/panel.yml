@@ -137,6 +137,7 @@ jobs:
           NODE_ENV: development
           RATE_LIMIT_MAX: '100000'
           STRICT_RATE_LIMIT_MAX: '1000'
+          SUPERADMIN_2FA: opcional
         run: |
           npx ts-node --transpile-only src/index.ts > /tmp/backend.log 2>&1 &
           for i in $(seq 1 40); do

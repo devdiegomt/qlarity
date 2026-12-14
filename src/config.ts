@@ -169,6 +169,13 @@ const envSchema = z.object({
     .default('false')
     .transform((v) => v === 'true'),
 
+  // ── Verificación en dos pasos del superadministrador ─────────────────────
+  // `obligatoria`: las rutas de /api/superadmin no responden hasta que la
+  // cuenta active la verificación en dos pasos (ver modules/auth/dosPasos.ts).
+  // `opcional` existe sólo para las pruebas automáticas, que entran como
+  // superadministrador sin teléfono; en producción no se acepta.
+  SUPERADMIN_2FA: z.enum(['obligatoria', 'opcional']).default('obligatoria'),
+
   // ── Misc ─────────────────────────────────────────────────────────────────
   TIMEZONE: z.string().default('America/Bogota'),
 });
@@ -202,6 +209,12 @@ if (!result.success) {
   }
   // eslint-disable-next-line no-console
   console.error('\n💡  Revisa tu .env comparándolo con .env.example\n');
+  process.exit(1);
+}
+
+if (result.data.NODE_ENV === 'production' && result.data.SUPERADMIN_2FA !== 'obligatoria') {
+  // eslint-disable-next-line no-console
+  console.error('\n❌  SUPERADMIN_2FA=opcional no se permite en producción: quítala.\n');
   process.exit(1);
 }
 

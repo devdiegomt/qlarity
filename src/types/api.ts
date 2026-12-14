@@ -56,6 +56,8 @@ export interface AuthUserDto {
   phone: string | null;
   role: UserRole;
   tenant: TenantSummary | null;
+  /** Sólo en `/auth/me`. Ver modules/auth/dosPasos.ts. */
+  dosPasos?: { activa: boolean; obligatoria: boolean };
 }
 
 export interface LoginResponseDto {

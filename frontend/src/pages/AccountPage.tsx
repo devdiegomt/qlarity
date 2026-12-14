@@ -1,5 +1,6 @@
 /**
- * Mi cuenta — cambiar la contraseña propia.
+ * Mi cuenta — cambiar la contraseña propia y la verificación en dos pasos
+ * (components/DosPasos.tsx).
  *
  * Hasta acá el panel **no tenía forma de que nadie cambiara su propia
  * contraseña**. Lo único parecido era el editor de usuarios de Configuración,
@@ -26,6 +27,7 @@ import { useState, type FormEvent } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { api, ApiError } from '../lib/api';
 import { useToast } from '../components/ui';
+import DosPasos from '../components/DosPasos';
 
 const MINIMO = 8;
 
@@ -142,6 +144,8 @@ export default function AccountPage() {
           {guardando ? 'Cambiando...' : 'Cambiar contraseña'}
         </button>
       </form>
+
+      <DosPasos />
     </div>
   );
 }
