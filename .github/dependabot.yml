@@ -6,6 +6,12 @@ updates:
   - package-ecosystem: npm
     directory: /
     schedule: { interval: weekly, day: monday }
+    # `@types/node` va con la versión mayor de Node en la que corre la app
+    # (Render y CI). Unos tipos más nuevos dejan compilar funciones que ese Node
+    # no tiene, y eso falla recién en producción. Se sube a mano al subir Node.
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     open-pull-requests-limit: 5
     groups:
       menores:
@@ -13,6 +19,12 @@ updates:
   - package-ecosystem: npm
     directory: /frontend
     schedule: { interval: weekly, day: monday }
+    # `@types/node` va con la versión mayor de Node en la que corre la app
+    # (Render y CI). Unos tipos más nuevos dejan compilar funciones que ese Node
+    # no tiene, y eso falla recién en producción. Se sube a mano al subir Node.
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     open-pull-requests-limit: 5
     groups:
       menores:
@@ -20,6 +32,12 @@ updates:
   - package-ecosystem: npm
     directory: /bot-wa
     schedule: { interval: weekly, day: monday }
+    # `@types/node` va con la versión mayor de Node en la que corre la app
+    # (Render y CI). Unos tipos más nuevos dejan compilar funciones que ese Node
+    # no tiene, y eso falla recién en producción. Se sube a mano al subir Node.
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     open-pull-requests-limit: 3
   - package-ecosystem: github-actions
     directory: /

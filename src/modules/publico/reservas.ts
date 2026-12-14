@@ -266,7 +266,7 @@ export async function datosParaReservar(req: Request, res: Response): Promise<vo
 
 // ─── GET /api/publico/lavaderos/:slug/reservas/horarios?servicio= ────────────
 
-const uuid = z.string().uuid();
+const uuid = z.guid();
 
 /**
  * Los días de la ventana con sus horas libres, para un servicio. De una vez y
@@ -314,12 +314,12 @@ export async function horarios(req: Request, res: Response): Promise<void> {
 export const esquemaReserva = z.object({
   // Expresa: tiene que venir marcada. Sin esto no se guarda nada (Ley 1581).
   autorizaDatos: z.literal(true, {
-    errorMap: () => ({ message: 'Para reservar tienes que autorizar el tratamiento de tus datos' }),
+    error: 'Para reservar tienes que autorizar el tratamiento de tus datos',
   }),
-  servicioId: z.string().uuid('Elige un servicio de la lista'),
-  adicionales: z.array(z.string().uuid('Adicional inválido')).max(5).default([]),
+  servicioId: z.guid('Elige un servicio de la lista'),
+  adicionales: z.array(z.guid('Adicional inválido')).max(5).default([]),
   tipoVehiculo: z.enum(['sedan', 'suv', 'camioneta', 'pickup', 'moto'], {
-    errorMap: () => ({ message: 'Elige un tipo de vehículo de la lista' }),
+    error: 'Elige un tipo de vehículo de la lista',
   }),
   fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida'),
   hora: z.string().regex(/^\d{2}:\d{2}$/, 'Hora inválida'),

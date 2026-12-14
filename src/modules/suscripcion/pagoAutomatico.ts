@@ -67,7 +67,7 @@ export const esquemaTarjeta = z.object({
   apellido: z.string().trim().min(2).max(50),
   email: z.string().trim().email().max(50),
   celular: z.string().trim().regex(/^3\d{9}$/, 'Celular de 10 dígitos que empiece por 3'),
-  autorizo: z.literal(true, { errorMap: () => ({ message: 'Falta tu autorización para el cobro automático' }) }),
+  autorizo: z.literal(true, { error: 'Falta tu autorización para el cobro automático' }),
 });
 
 interface FilaTarjeta {
