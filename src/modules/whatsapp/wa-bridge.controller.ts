@@ -21,6 +21,17 @@ export async function getAppointmentStatus(req: Request, res: Response): Promise
     res.status(400).json({ error: 'plate es requerido' });
     return;
   }
+  // Sólo los vehículos de quien escribe. La placa la saca la IA del mensaje, y
+  // cualquiera puede escribir «¿cómo va el carro ABC123?» con la placa de otro:
+  // sin esto, el bot le contaba a un extraño la marca, el color, la hora y quién
+  // atiende el vehículo de otro cliente (prompt injection → datos ajenos).
+  const identidad = leerIdentidad(req.query as Record<string, unknown>);
+  if (!tieneIdentidad(identidad)) {
+    res.status(400).json({ error: 'Se requiere waLid o phone' });
+    return;
+  }
+  const customer = await buscarCliente(req.tenantId as string, identidad);
+  if (!customer) { res.json({ found: false }); return; }
 
   const { rows } = await db.query(
     `SELECT a.id, a.status, a.scheduled_date, a.scheduled_time,
@@ -32,10 +43,11 @@ export async function getAppointmentStatus(req: Request, res: Response): Promise
      JOIN services s ON s.id = a.service_id
      LEFT JOIN users u ON u.id = a.assigned_to
      WHERE a.tenant_id = $1 AND UPPER(v.plate) = UPPER($2)
+       AND (a.customer_id = $3 OR v.customer_id = $3) -- quien agendó, o el dueño del vehículo
        AND a.status IN ('pending', 'in_progress')
      ORDER BY a.scheduled_date ASC, a.scheduled_time ASC NULLS LAST
      LIMIT 1`,
-    [req.tenantId, plate.trim()],
+    [req.tenantId, plate.trim(), customer.id],
   );
 
   if (!rows[0]) { res.json({ found: false }); return; }

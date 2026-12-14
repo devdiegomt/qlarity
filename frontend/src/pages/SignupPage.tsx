@@ -1,7 +1,8 @@
 import { Check, X } from 'lucide-react';
 import CasillaAutorizacion from '../components/CasillaAutorizacion';
 import MarcaQ from '../components/MarcaQ';
-import { useState, type Dispatch, type SetStateAction, type HTMLInputTypeAttribute } from 'react';
+import { useEffect, useState, type Dispatch, type SetStateAction, type HTMLInputTypeAttribute } from 'react';
+import Captcha from '../components/Captcha';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { api, ApiError } from '../lib/api';
@@ -64,6 +65,14 @@ export default function SignupPage() {
   const [step, setStep]             = useState<Step>(1);
   const [error, setError]           = useState('');
   const [submitting, setSubmitting] = useState(false);
+  // Captcha contra bots que registran lavaderos en masa (si está configurado).
+  const [captchaClave, setCaptchaClave] = useState<string | null>(null);
+  const [captcha, setCaptcha] = useState<string | null>(null);
+  useEffect(() => {
+    api<{ captchaSiteKey: string | null }>('/auth/publico')
+      .then((r) => setCaptchaClave(r.captchaSiteKey))
+      .catch(() => setCaptchaClave(null));
+  }, []);
 
   // Wizard data
   const [business, setBusiness] = useState<BusinessData>({
@@ -127,6 +136,7 @@ export default function SignupPage() {
         adminFirstName: admin.adminFirstName.trim(),
         adminLastName:  admin.adminLastName.trim() || null,
         aceptaPolitica: admin.aceptaPolitica,
+        captcha:        captcha ?? undefined,
       });
       setPruebaUsada(r.pruebaUsada);
       setStep(3);
@@ -224,6 +234,11 @@ export default function SignupPage() {
 
           {step === 1 && <BusinessStep value={business} onChange={setBusiness} onNext={goToAdmin} />}
 
+          {step === 2 && captchaClave && (
+            <div className="mb-3">
+              <Captcha clave={captchaClave} onToken={setCaptcha} />
+            </div>
+          )}
           {step === 2 && (
             <AdminStep
               value={admin}

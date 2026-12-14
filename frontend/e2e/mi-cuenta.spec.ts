@@ -14,36 +14,45 @@
  * sesiones abiertas con la anterior valen siete días más.
  */
 import { test, expect, type Page } from '@playwright/test';
-import { EMAIL, PASSWORD, API, comprobarBackend, entrar } from './ayudas';
+import { EMAIL as EMAIL_ADMIN, PASSWORD as PASSWORD_ADMIN, API, comprobarBackend } from './ayudas';
 
 const NUEVA = 'otra-contrasena-larga';
+const PASSWORD = 'la-de-antes-de-cambiarla';
+/** Cada prueba usa su propio usuario: cambiarle la contraseña al admin del seed
+ *  dejaba roto todo lo que corre después si la restauración fallaba (y ya no
+ *  se puede volver a «admin123»: es de las contraseñas más comunes). */
+let EMAIL = '';
+let userId = '';
+let tokenAdmin = '';
 
 test.beforeAll(async ({ request }) => {
   await comprobarBackend(request);
 });
 
-/**
- * Devuelve la contraseña a la del seed, hable o no el panel.
- *
- * Si una prueba se cae a mitad, la siguiente —y la próxima corrida entera— tiene
- * que encontrar la base como estaba. Ya pasó cuatro veces en este proyecto que
- * una suite dejara estado y rompiera otras sin relación aparente.
- */
-async function restaurar(page: Page): Promise<void> {
-  const res = await page.request.post(`${API}/auth/login`, {
-    data: { email: EMAIL, password: NUEVA },
-  });
-  if (!res.ok()) return; // nunca llegó a cambiarse
-
-  const { accessToken } = (await res.json()) as { accessToken: string };
-  await page.request.patch(`${API}/auth/password`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-    data: { currentPassword: NUEVA, newPassword: PASSWORD },
-  });
+async function entrar(page: Page): Promise<void> {
+  await page.goto('/');
+  await page.fill('#email', EMAIL);
+  await page.fill('#password', PASSWORD);
+  await page.click('button[type="submit"]');
+  await expect(page.locator('#password')).toHaveCount(0, { timeout: 15_000 });
 }
 
-test.afterEach(async ({ page }) => {
-  await restaurar(page);
+test.beforeEach(async ({ request }) => {
+  const login = await request.post(`${API}/auth/login`, { data: { email: EMAIL_ADMIN, password: PASSWORD_ADMIN } });
+  tokenAdmin = (await login.json()).accessToken;
+  EMAIL = `mi-cuenta-${Date.now()}-${Math.floor(Math.random() * 1e6)}@elbrillante.co`;
+  const creado = await request.post(`${API}/users`, {
+    headers: { Authorization: `Bearer ${tokenAdmin}` },
+    // Administrador: no ocupa cupo de operarios del plan.
+    data: { email: EMAIL, password: PASSWORD, firstName: 'Cuenta', role: 'admin' },
+  });
+  expect(creado.ok(), await creado.text()).toBe(true);
+  userId = (await creado.json()).id;
+});
+
+test.afterEach(async ({ request }) => {
+  // Desactivarlo: así no se acumulan usuarios activos entre corridas.
+  if (userId) await request.patch(`${API}/users/${userId}/toggle`, { headers: { Authorization: `Bearer ${tokenAdmin}` } });
 });
 
 test.describe('mi cuenta', () => {

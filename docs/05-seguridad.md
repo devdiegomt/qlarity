@@ -898,6 +898,35 @@ de una lista de parámetros inofensivos (página, fechas, estado, referencias
 del pago). Los demás quedan como `clave=…`. Un parámetro nuevo queda tapado
 hasta que alguien decida que es inofensivo.
 
+### Restablecer una contraseña olvidada
+
+Ver `modules/auth/restablecer.ts`. Un enlace lleva un token aleatorio de 32
+bytes:
+
+- En la base solo queda su hash SHA-256 (`restablecimientos_clave`, con RLS
+  que deja entrar solo a la aplicación).
+- Sirve una vez y vence: 30 minutos si llegó por correo, 24 horas si lo generó
+  el superadministrador.
+- Uno nuevo anula los anteriores del mismo usuario.
+- Al usarlo se cierran todas las sesiones de ese usuario.
+
+Quién lo pide:
+
+- **El usuario**, desde «¿Olvidaste tu contraseña?», si hay correo
+  (`RESEND_API_KEY` y `CORREO_REMITENTE`). La respuesta es la misma exista o no
+  la cuenta. Tiene captcha, un tope por IP y uno de 5 minutos por usuario.
+- **El superadministrador**, desde el detalle del lavadero: genera el enlace y
+  se lo manda a la persona por WhatsApp. Es el camino mientras no haya dominio
+  para enviar correos.
+- **Un operario** no lo necesita: se lo cambia el administrador de su lavadero.
+
+**Contraseñas nuevas** (`shared/utils/claveSegura.ts`): siguen la guía del NIST
+(SP 800-63B). Mínimo 8 caracteres, sin reglas de composición, pero se rechazan
+las de las listas más usadas (`12345678`, `colombia123`, `admin123`,
+`qlarity123`…), las secuencias, las de un solo carácter repetido y la que es
+igual al correo o al nombre. Aplica al registro, al crear un usuario, al
+cambiarla y al restablecerla.
+
 ## 6. Facturación electrónica (DIAN)
 
 La emisión se delega en **Alegra**, que es el proveedor tecnológico autorizado.
@@ -1153,3 +1182,32 @@ Cinco preguntas antes de abrir un PR que toque datos:
 Los logs merecen atención especial: `pino` registra las peticiones, y un
 parámetro con cédula o teléfono en la URL queda escrito en disco. Los datos
 personales van en el cuerpo, no en la query string.
+
+
+## Revisión contra los ataques más comunes (diciembre de 2026)
+
+| # | Ataque | Estado en Qlarity |
+|---|---|---|
+| 1 | API key expuesta | Las llaves viven en variables de Render, no en el código. Ninguna llave ni `.env` en el repositorio (revisado con patrones de llaves conocidas). Al panel solo llegan llaves públicas (`VITE_*`, la pública de ePayco y la de Turnstile). |
+| 2 | Phishing | Contra los lavaderos: el captcha y los límites de intentos no lo evitan; depende de cada persona. Contra la operación: **2FA en GitHub, Render, Supabase, Vercel, Cloudflare, el correo y DaviPay** (tarea del dueño). |
+| 3 | Caballo de Troya | Ver 19. El script de ePayco comprometido el 29 de noviembre de 2026: CSP y copia revisada del tokenizador. |
+| 4 | Inyección SQL | Todas las consultas usan parámetros (`$1`). Lo dinámico (`WHERE` armados, columnas) sale de texto fijo del código, nunca de la petición. Revisado con grep. |
+| 5 | Prompt injection | El bot de WhatsApp con IA solo clasifica la intención y extrae datos. Las acciones las hace el backend con la identidad del remitente que manda WhatsApp, no con lo que diga el mensaje. **Arreglado:** el estado de un turno por placa ya no responde por vehículos ajenos (`getAppointmentStatus`). |
+| 6 | DDoS | Cloudflare delante de la API; límites por IP y por usuario (`limiteGlobal.ts`); `limit` de paginación con tope de 200; cuerpo JSON de máximo 1 MB. |
+| 7 | Fuerza bruta | Login: 5 intentos fallidos cada 15 minutos por correo e IP. Restablecer: 10 cada 15 minutos por IP. Captcha en reservas, registro y «olvidé». |
+| 8 | Backdoor | No hay usuarios ni rutas escondidas. **Arreglado:** los seeds de demostración (`admin123`) se niegan a correr en producción. El diagnóstico de proxy está apagado por defecto. |
+| 9 | Bucket público | Las fotos se sirven con URL firmada y temporal. El bucket de Supabase debe ser privado (revisarlo con el SQL de abajo). |
+| 10 | Fuga de datos | RLS forzado con `carwash_app` y `tenant_id` explícito en cada consulta; logs sin datos de la URL (`urlParaLog`); exportación solo para el administrador; datos de tarjeta cifrados. |
+| 11 | Robo de cookies | La sesión larga va en cookie `HttpOnly` + `Secure` + `SameSite`; la corta, en memoria; la CSP impide sacar datos a otros dominios. |
+| 12 | Bug | ~630 pruebas de backend (también con RLS) y ~160 de navegador en cinco navegadores sobre el build de producción, en cada PR. |
+| 13 | Contraseña débil | **Arreglado:** política de contraseñas (arriba). |
+| 14 | Secuestro de sesión | Sesión corta de 15 minutos; refresh rotativo con margen de 30 segundos; cambiar o restablecer la contraseña cierra todas las sesiones. |
+| 15 | Ransomware | Respaldo cifrado diario de la base (GitHub Actions), con verificación de restauración. Las fotos viven en Supabase Storage. |
+| 16 | Man in the middle | HTTPS en todo; HSTS (helmet en la API, Vercel en el panel). |
+| 17 | Clickjacking | `frame-ancestors 'none'` y `X-Frame-Options: DENY` en el panel; helmet en la API. |
+| 18 | Bots | Turnstile en reservas y, **desde ahora**, en el registro y en «olvidé mi contraseña»; límites por teléfono en reservas. |
+| 19 | Paquete infectado | Lockfiles con `npm ci`; copia revisada de `epayco.min.js` con huella; **Dependabot** semanal; `npm audit fix` aplicado. Pendientes con cambios grandes: zod 4 y react-router 7. |
+| 20 | Admin sin contraseña | No hay cuentas sin contraseña. El superadministrador se crea con `SUPER_ADMIN_PASSWORD`. Pendiente: 2FA para el superadministrador. |
+| 21 | Base de datos sin RLS | `FORCE ROW LEVEL SECURITY` en todas las tablas con `tenant_id`, y en las globales; el servidor avisa al arrancar si RLS no se aplica; `anon`/`authenticated` sin permisos. |
+| 22 | Suplantación | Una prueba por número de celular; el correo del registro no se verifica todavía (pendiente cuando haya correo). |
+| 23 | Zero-day | Dependabot y actualizaciones; CSP; RLS como segunda barrera aunque falle una consulta; Sentry y logs para notarlo. |

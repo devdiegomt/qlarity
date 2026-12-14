@@ -10,6 +10,8 @@ import type { OnboardingRegisterBody } from '../../shared/middleware/validate';
 import type { JwtPayload } from '../../types/api';
 import type { UserRole } from '../../types/entities';
 import { hashPassword } from '../../shared/utils/password';
+import { captchaValido } from '../../shared/http/captcha';
+import { problemaDeClave } from '../../shared/utils/claveSegura';
 import { ponerRefreshEnCookie } from '../auth/cookies';
 
 // ─── POST /api/onboarding/register (PÚBLICO) ─────────────────────────────────
@@ -20,6 +22,13 @@ export async function register(req: Request, res: Response): Promise<void> {
     openingTime, closingTime, baysCount,
     adminEmail, adminPassword, adminFirstName, adminLastName,
   } = req.body as OnboardingRegisterBody;
+
+  // Registrar lavaderos en masa con bots: el captcha, como en las reservas.
+  if (!(await captchaValido((req.body as { captcha?: string }).captcha, req.ip, 'registro'))) {
+    throw new AppError('Completa la verificación de seguridad', 400);
+  }
+  const problemaClave = problemaDeClave(adminPassword, { email: adminEmail, nombres: [adminFirstName, adminLastName, businessName] });
+  if (problemaClave) throw new AppError(problemaClave, 400);
 
   // Generar slug con collision-safe suffix
   const baseSlug = businessName

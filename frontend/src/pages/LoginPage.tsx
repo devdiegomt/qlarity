@@ -87,6 +87,11 @@ export default function LoginPage() {
               className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand-600 focus:border-transparent outline-none transition text-sm text-gray-900 placeholder:text-gray-400"
               placeholder="••••••••"
             />
+            <p className="text-right mt-2">
+              <Link to="/olvide" className="text-xs text-brand-700 hover:text-brand-800 font-semibold">
+                ¿Olvidaste tu contraseña?
+              </Link>
+            </p>
           </div>
 
           <button

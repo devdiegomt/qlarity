@@ -10,7 +10,7 @@
 --   2. Le da permisos de datos (leer/escribir filas), ninguno de esquema.
 --   3. Activa y fuerza RLS en cada tabla con tenant_id —descubiertas, no
 --      listadas—, en tenants y en appointment_status_log.
---   4. plans y refresh_tokens: sólo carwash_app.
+--   4. plans, refresh_tokens y restablecimientos_clave: sólo carwash_app.
 --   5. Les quita todo a los roles de la API de Supabase (anon, authenticated).
 -- ════════════════════════════════════════════════════════════════════════════
 
@@ -89,6 +89,9 @@ CREATE POLICY plans_aplicacion ON plans TO carwash_app USING (true) WITH CHECK (
 ALTER TABLE refresh_tokens ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS refresh_tokens_aplicacion ON refresh_tokens;
 CREATE POLICY refresh_tokens_aplicacion ON refresh_tokens TO carwash_app USING (true) WITH CHECK (true);
+ALTER TABLE restablecimientos_clave ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS restablecimientos_clave_aplicacion ON restablecimientos_clave;
+CREATE POLICY restablecimientos_clave_aplicacion ON restablecimientos_clave TO carwash_app USING (true) WITH CHECK (true);
 
 -- 5. Nada para la API de datos de Supabase
 DO $$

@@ -95,9 +95,29 @@ describe('wa-bridge: consultas', () => {
     expect(res.status).toBe(400);
   });
 
+  it('appointment-status sin saber quién escribe → 400', async () => {
+    const res = await auth(request(app).get('/api/wa-bridge/appointment-status?plate=ABC123'));
+    expect(res.status).toBe(400);
+  });
+
+  it('appointment-status sólo responde por los vehículos de quien escribe (no por una placa ajena)', async () => {
+    // Un turno en curso de un vehículo de María (cliente del seed).
+    const { rows } = await db.queryAdmin<{ plate: string }>(
+      `SELECT v.plate FROM vehicles v JOIN customers c ON c.id = v.customer_id
+        WHERE c.phone = $1 AND v.deleted_at IS NULL LIMIT 1`,
+      [CLIENTE],
+    );
+    const placa = rows[0].plate;
+    const ajeno = await auth(
+      request(app).get(`/api/wa-bridge/appointment-status?plate=${placa}&phone=${encodeURIComponent('+573209998877')}`),
+    );
+    expect(ajeno.status).toBe(200);
+    expect(ajeno.body.found).toBe(false);
+  });
+
   it('appointment-status con placa inexistente → found:false', async () => {
     const res = await auth(
-      request(app).get('/api/wa-bridge/appointment-status?plate=ZZZ999'),
+      request(app).get(`/api/wa-bridge/appointment-status?plate=ZZZ999&phone=${encodeURIComponent(CLIENTE)}`),
     );
     expect(res.status).toBe(200);
     expect(res.body.found).toBe(false);
@@ -310,9 +330,16 @@ describe('wa-bridge: agendamiento conversacional', () => {
     expect(keys.filter((k) => k.includes(phone))).toHaveLength(0);
   });
 
-  it('el turno recién creado aparece en appointment-status', async () => {
+  it('el turno recién creado aparece en appointment-status para el dueño del vehículo, no para un número cualquiera', async () => {
+    // ABC123 ya es de María (seed): el turno agendado con esa placa queda a su
+    // nombre. Quien escribió desde otro número no ve el estado de un vehículo
+    // ajeno (ver getAppointmentStatus).
+    const extrano = await auth(
+      request(app).get(`/api/wa-bridge/appointment-status?plate=${PLACA}&phone=${encodeURIComponent(phone)}`),
+    );
+    expect(extrano.body.found).toBe(false);
     const res = await auth(
-      request(app).get(`/api/wa-bridge/appointment-status?plate=${PLACA}`),
+      request(app).get(`/api/wa-bridge/appointment-status?plate=${PLACA}&phone=${encodeURIComponent(CLIENTE)}`),
     );
     expect(res.status).toBe(200);
     expect(res.body.found).toBe(true);

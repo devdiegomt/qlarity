@@ -1,0 +1,26 @@
+# Avisa cuando una dependencia tiene una versión nueva, y sobre todo cuando
+# hay un parche de seguridad (paquetes infectados, zero-days). Los PRs pasan
+# por las mismas pruebas que cualquier cambio antes del merge.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 5
+    groups:
+      menores:
+        update-types: [minor, patch]
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 5
+    groups:
+      menores:
+        update-types: [minor, patch]
+  - package-ecosystem: npm
+    directory: /bot-wa
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 3
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }

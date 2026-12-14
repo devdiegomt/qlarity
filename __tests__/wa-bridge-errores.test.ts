@@ -64,7 +64,7 @@ describe('una falla de la base responde, no tumba el proceso', () => {
       });
 
     try {
-      const res = await bridge('get', '/api/wa-bridge/appointment-status?plate=ABC123');
+      const res = await bridge('get', `/api/wa-bridge/appointment-status?plate=ABC123&phone=${encodeURIComponent('+573101112233')}`);
 
       expect(res.status).toBe(500);
       expect(res.body.error).toBeTruthy();

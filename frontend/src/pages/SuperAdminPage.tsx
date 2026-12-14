@@ -1079,12 +1079,15 @@ function TenantDetailModal({
                         {u.email}
                       </p>
                     </div>
-                    {u.last_login_at && (
-                      <p className="text-xs text-gray-400 shrink-0">
-                        Último:{" "}
-                        {new Date(u.last_login_at).toLocaleDateString("es-CO")}
-                      </p>
-                    )}
+                    <div className="text-right shrink-0 space-y-1">
+                      {u.last_login_at && (
+                        <p className="text-xs text-gray-400">
+                          Último:{" "}
+                          {new Date(u.last_login_at).toLocaleDateString("es-CO")}
+                        </p>
+                      )}
+                      {u.is_active && <EnlaceRestablecer userId={u.id} />}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -1655,5 +1658,46 @@ function SiNo({ si }: { si: boolean }) {
     <Check aria-label="Incluido" size={15} strokeWidth={2} className="text-green-600" />
   ) : (
     <X aria-label="No incluido" size={15} strokeWidth={2} className="text-gray-400" />
+  );
+}
+
+/**
+ * Para quien olvidó su contraseña mientras Qlarity no manda correos: genera un
+ * enlace de un solo uso (vence en 24 horas) para enviárselo por WhatsApp.
+ */
+function EnlaceRestablecer({ userId }: { userId: string }) {
+  const [enlace, setEnlace] = useState<{ url: string; vence: string } | null>(null);
+  const [error, setError] = useState("");
+  const [copiado, setCopiado] = useState(false);
+  const generar = () => {
+    setError("");
+    api<{ url: string; vence: string }>(`/superadmin/users/${userId}/enlace-restablecer`, { method: "POST" })
+      .then(setEnlace)
+      .catch((e: Error) => setError(e.message));
+  };
+  if (!enlace) {
+    return (
+      <div>
+        <button type="button" onClick={generar} className="text-xs font-semibold text-brand-700 hover:underline">
+          Enlace para nueva contraseña
+        </button>
+        {error && <p className="text-xs text-red-700">{error}</p>}
+      </div>
+    );
+  }
+  return (
+    <div className="text-left max-w-[16rem]">
+      <p className="text-xs text-gray-600 break-all">{enlace.url}</p>
+      <p className="text-[11px] text-gray-400">Vence {enlace.vence} · sirve una vez</p>
+      <button
+        type="button"
+        className="text-xs font-semibold text-brand-700 hover:underline"
+        onClick={() => {
+          navigator.clipboard.writeText(enlace.url).then(() => setCopiado(true)).catch(() => undefined);
+        }}
+      >
+        {copiado ? "Copiado" : "Copiar enlace"}
+      </button>
+    </div>
   );
 }

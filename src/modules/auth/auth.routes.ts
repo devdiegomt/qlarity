@@ -8,6 +8,9 @@ import { asyncHandler } from '../../shared/utils/asyncHandler';
 import { validate, schemas } from '../../shared/middleware/validate';
 import { conBypassRls } from '../../shared/middleware/rls';
 import { exigirIntencionDelPanel } from './cookies';
+import { esquemaOlvide, esquemaRestablecer, olvide, restablecer, revisarEnlace } from './restablecer';
+import { llaveCaptcha } from '../../shared/http/captcha';
+import { correoActivo } from '../../shared/http/correo';
 
 const router = Router();
 
@@ -42,6 +45,24 @@ router.post('/login', loginLimiter, validate(schemas.login), asyncHandler(authCo
 router.post('/refresh', exigirIntencionDelPanel, asyncHandler(authController.refresh));
 router.post('/logout', exigirIntencionDelPanel, authenticate, asyncHandler(authController.logout));
 router.get('/me', authenticate, asyncHandler(authController.me));
+
+// Olvidé mi contraseña / restablecerla con un enlace (ver restablecer.ts).
+// Tope propio por IP, más el de 5 minutos por usuario que pone olvide().
+const limiteRestablecer = rateLimit({
+  windowMs: 15 * 60 * 1_000,
+  max: config.STRICT_RATE_LIMIT_MAX * 2, // el doble del login: el usuario puede equivocarse al escribir la nueva
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Demasiados intentos. Espera 15 minutos.' },
+});
+// Lo que necesitan las páginas públicas del panel (registro, olvidé mi
+// contraseña): la llave del captcha, si hay, y si se pueden mandar correos.
+router.get('/publico', (_req, res) => {
+  res.json({ captchaSiteKey: llaveCaptcha(), correo: correoActivo() });
+});
+router.post('/olvide', limiteRestablecer, validate(esquemaOlvide), asyncHandler(olvide));
+router.get('/restablecer', limiteRestablecer, asyncHandler(revisarEnlace));
+router.post('/restablecer', limiteRestablecer, validate(esquemaRestablecer), asyncHandler(restablecer));
 
 // Cambiar la contraseña propia. Va acá y no en `users` porque las rutas de
 // `users` exigen tenant, y el superadministrador no tiene — era la única cuenta

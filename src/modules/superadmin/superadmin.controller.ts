@@ -4,6 +4,8 @@ import * as db from '../../shared/db';
 import { AppError } from '../../shared/middleware/errorHandler';
 import { getTenantUsage } from '../../shared/middleware/planLimits';
 import { valorDeCampo } from '../../shared/utils/telefono';
+import logger from '../../shared/utils/logger';
+import { crearEnlace } from '../auth/restablecer';
 import type { TenantRow, PlanRow, PlanId } from '../../types/entities';
 import type { SuperAdminDashboardDto, TenantListItemDto } from '../../types/api';
 
@@ -349,4 +351,23 @@ export async function updatePlan(req: Request, res: Response): Promise<void> {
   );
   if (rows.length === 0) throw new AppError('Plan no encontrado', 404);
   res.json(rows[0]);
+}
+// ─── POST /api/superadmin/users/:id/enlace-restablecer ───────────────────────
+
+/**
+ * Para quien olvidó su contraseña mientras no haya correo: el enlace se lo
+ * manda el superadministrador por WhatsApp. Vence en 24 horas, sirve una vez,
+ * y queda quién lo generó.
+ */
+export async function enlaceRestablecer(req: Request, res: Response): Promise<void> {
+  const { rows } = await db.query<{ id: string; email: string; is_active: boolean }>(
+    'SELECT id, email, is_active FROM users WHERE id = $1',
+    [req.params.id],
+  );
+  const u = rows[0];
+  if (!u) throw new AppError('Usuario no encontrado', 404);
+  if (!u.is_active) throw new AppError('Ese usuario está desactivado: actívalo primero', 409);
+  const enlace = await crearEnlace(u.id, 'superadmin', req.user!.id, req.ip ?? null);
+  logger.info({ userId: u.id, por: req.user!.id }, 'El superadministrador generó un enlace para restablecer la contraseña');
+  res.json({ ...enlace, email: u.email });
 }

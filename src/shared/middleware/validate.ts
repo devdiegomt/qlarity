@@ -14,6 +14,7 @@
  *   type CreateAppointmentBody = z.infer<typeof schemas.appointmentCreate>;
  */
 
+import { problemaDeClave } from '../utils/claveSegura';
 import { z } from 'zod';
 import type { Request, Response, NextFunction, RequestHandler } from 'express';
 import { AppError } from './errorHandler';
@@ -153,6 +154,12 @@ const timeStr = z
  * servidor se la trae a memoria.
  */
 const LIMITE_MAXIMO = 200;
+
+/** Una contraseña nueva: largo y que no sea de las comunes u obvias (ver claveSegura.ts). */
+const claveNueva = z.string().superRefine((v, ctx) => {
+  const problema = problemaDeClave(v);
+  if (problema) ctx.addIssue({ code: z.ZodIssueCode.custom, message: problema });
+});
 
 const enteroEnTexto = (max: number, nombre: string) =>
   z
@@ -306,7 +313,7 @@ export const schemas = {
       .string()
       .email('Email inválido')
       .transform((v) => v.toLowerCase().trim()),
-    password: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres'),
+    password: claveNueva,
     firstName: str(80),
     lastName: optStr(80),
     phone: phone.optional().nullable(),
@@ -315,7 +322,7 @@ export const schemas = {
 
   changePassword: z.object({
     currentPassword: z.string().optional(),
-    newPassword: z.string().min(8, 'Mínimo 8 caracteres'),
+    newPassword: claveNueva,
   }),
 
   /**
@@ -327,13 +334,14 @@ export const schemas = {
    */
   cambiarPropiaPassword: z.object({
     currentPassword: z.string().min(1, 'La contraseña actual es requerida'),
-    newPassword: z.string().min(8, 'Mínimo 8 caracteres'),
+    newPassword: claveNueva,
   }),
 
   // ── Onboarding (self-service) ─────────────────────────────────────────────
   onboardingRegister: z.object({
     // Quien registra el lavadero acepta la política de tratamiento de Qlarity
     // (Ley 1581): sin eso no se crea la cuenta.
+    captcha: z.string().max(4096).optional(),
     aceptaPolitica: z.literal(true, {
       errorMap: () => ({ message: 'Para crear la cuenta hay que aceptar la política de tratamiento de datos.' }),
     }),
@@ -351,7 +359,7 @@ export const schemas = {
       .string()
       .email('Email inválido')
       .transform((v) => v.toLowerCase().trim()),
-    adminPassword: z.string().min(8, 'Mínimo 8 caracteres'),
+    adminPassword: claveNueva,
     adminFirstName: str(80),
     adminLastName: optStr(80),
   }),
