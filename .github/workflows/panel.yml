@@ -28,7 +28,7 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
@@ -106,7 +106,7 @@ jobs:
       # puede probar contra un mock, que es la razón de que esta suite exista.
       # Es el de este mismo commit, así que un cambio que toca los dos lados se
       # prueba entero.
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v7
         with:
