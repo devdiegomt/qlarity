@@ -76,7 +76,8 @@ export function startHealthServer(port: number, state: BotState): void {
       return;
     }
 
-    const { to, message } = req.body as { to?: string; message?: string };
+    // Express 5 deja req.body en undefined si no llega JSON (el 4 ponía {}).
+    const { to, message } = (req.body ?? {}) as { to?: string; message?: string };
     if (!to || !message) {
       res.status(400).json({ error: 'to y message son requeridos' });
       return;

@@ -57,6 +57,14 @@ app.use(
   }),
 );
 app.use(express.json({ limit: '1mb' }));
+// Express 5 deja `req.body` en `undefined` si la petición no trae cuerpo (el 4
+// ponía `{}`). Varios controladores sin validación hacen `const { x } = req.body`
+// en rutas que se llaman sin cuerpo (activar/desactivar, generar un enlace):
+// con `undefined` eso es un TypeError y un 500. Se mantiene lo de antes.
+app.use((req, _res, next) => {
+  if (req.body === undefined) req.body = {};
+  next();
+});
 // Temporal, apagado salvo DIAGNOSTICO_PROXY=1: ver diagnosticoProxy.ts (brecha #7).
 app.use(diagnosticoProxy);
 app.use(httpLogger());

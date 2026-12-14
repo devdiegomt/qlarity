@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import * as db from '../../shared/db';
 import { AppError } from '../../shared/middleware/errorHandler';
+import { param } from '../../shared/http/param';
 
 // ─── GET /api/history/vehicle/:plate ─────────────────────────────────────────
 
@@ -23,7 +24,7 @@ export async function vehicleHistory(req: Request, res: Response): Promise<void>
      FROM vehicles v
      JOIN customers c ON c.id = v.customer_id
      WHERE UPPER(v.plate) = UPPER($1) AND v.tenant_id = $2 AND v.deleted_at IS NULL`,
-    [req.params.plate.trim(), req.tenantId],
+    [param(req, 'plate').trim(), req.tenantId],
   );
 
   if (vehicleRows.length === 0) throw new AppError('Vehículo no encontrado', 404);

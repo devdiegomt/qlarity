@@ -13,6 +13,7 @@ import {
   type AppointmentStatus,
 } from '../../types/entities';
 import type { AppointmentCreateBody, AppointmentQuickBody, StatusChangeBody } from '../../shared/middleware/validate';
+import { param } from '../../shared/http/param';
 
 // notifyVehicleReady aún está en JS; se tipará en Fase 4
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -355,7 +356,7 @@ export async function changeStatus(req: Request, res: Response): Promise<void> {
     await client.query('COMMIT');
 
     if (newStatus === 'done') {
-      notifyVehicleReady(req.params.id, req.tenantId!).catch((err: Error) => {
+      notifyVehicleReady(param(req, 'id'), req.tenantId!).catch((err: Error) => {
         console.error('[WhatsApp] Error enviando notificación:', err.message);
       });
     }
