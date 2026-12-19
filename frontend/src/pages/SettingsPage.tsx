@@ -1,7 +1,8 @@
 import PaquetesTiquetera from '../components/PaquetesTiquetera';
 import PagoAutomatico from '../components/PagoAutomatico';
+import EditorPagina from '../components/EditorPagina';
 import { useState, useEffect, useCallback, type HTMLInputTypeAttribute, type ReactNode } from 'react';
-import { Check, Clock, Copy, Download, ExternalLink, Gem, Minus, Sparkles, Store, Users, X, type LucideIcon } from 'lucide-react';
+import { Check, Clock, Copy, Download, ExternalLink, Gem, Globe, Minus, Sparkles, Store, Users, X, type LucideIcon } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { CONTACTO_VENTAS, olvidarSuscripcion, useSuscripcion, type Metrica, type PlanOfrecido, type Suscripcion } from '../lib/suscripcion';
 import { pagarMensualidad } from '../lib/epayco';
@@ -14,7 +15,7 @@ import type { UserRole } from '../types';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-type Tab = 'general' | 'services' | 'team' | 'plan';
+type Tab = 'general' | 'pagina' | 'services' | 'team' | 'plan';
 
 interface Tenant {
   id: string;
@@ -64,6 +65,7 @@ interface User {
 
 const TABS: { key: Tab; label: string; icon: LucideIcon }[] = [
   { key: 'general',  label: 'General',   icon: Store },
+  { key: 'pagina',   label: 'Mi página', icon: Globe },
   { key: 'services', label: 'Servicios', icon: Sparkles },
   { key: 'team',     label: 'Equipo',    icon: Users },
   { key: 'plan',     label: 'Plan',      icon: Gem },
@@ -107,6 +109,7 @@ export default function SettingsPage() {
       </div>
 
       {tab === 'general'  && <GeneralTab />}
+      {tab === 'pagina'   && <EditorPagina />}
       {tab === 'services' && <ServicesTab />}
       {tab === 'team'     && <TeamTab />}
       {tab === 'plan'     && <PlanTab />}

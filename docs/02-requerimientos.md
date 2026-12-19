@@ -112,6 +112,16 @@ Nomenclatura: `RF-<módulo>-<n>`.
 | RF-WA-16 | A un cliente conocido sin autorización registrada se le pide antes de dejarle agendar | paso `awaiting_consent_existente` |
 | RF-WA-11 | Si el cliente no autoriza, el flujo termina sin crear nada; se le sigue respondiendo precios y servicios | `consentimiento.ts` |
 
+### Página del lavadero
+
+| ID | Requerimiento | Dónde |
+|---|---|---|
+| RF-WEB-1 | Cada lavadero tiene una página pública en `/<slug>` con su logo, portada, color, eslogan, «sobre nosotros», servicios con precio «desde», horario, «abierto ahora», ubicación, WhatsApp, Instagram, fotos de sus trabajos y el botón para reservar | `GET /api/publico/lavaderos/:slug/pagina`, `PaginaPublicaPage` |
+| RF-WEB-2 | El administrador la personaliza en Configuración › Mi página, con vista previa en vivo; las imágenes se achican y re-codifican en el navegador (sin metadatos) | `/api/tenants/me/pagina`, `EditorPagina` |
+| RF-WEB-3 | De las reseñas sólo se publica el promedio y la cantidad, y sólo con 3 respuestas o más; nunca los comentarios | `pagina.ts` |
+| RF-WEB-4 | Al compartir el enlace, WhatsApp e Instagram muestran el nombre, el eslogan y la portada del lavadero | `frontend/middleware.ts` |
+| RF-WEB-5 | Un lavadero no puede llamarse como una sección del panel (`login`, `board`…): su página quedaría inaccesible | `SLUGS_RESERVADOS` |
+
 ### Multi-tenancy
 
 | ID | Requerimiento | Dónde |

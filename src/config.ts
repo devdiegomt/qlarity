@@ -137,6 +137,9 @@ const envSchema = z.object({
   SUPABASE_SERVICE_ROLE_KEY: z.string().optional(),
   FOTOS_BUCKET: z.string().default('fotos-recepcion'),
   FOTOS_DIR: z.string().optional(),
+  // Imágenes de la página pública del lavadero (logo, portada, trabajos): otro
+  // bucket, público. Se crea solo si no existe. Ver shared/storage/fotos.ts.
+  PAGINA_BUCKET: z.string().default('pagina-publica'),
 
   // ── Captcha de la página de reservas (Cloudflare Turnstile, gratis) ──────
   // Opcional: sin las dos, la página funciona sin captcha (como antes). Con

@@ -34,9 +34,9 @@ export interface Almacen {
 export class AlmacenSupabase implements Almacen {
   readonly nombre = 'supabase' as const;
   constructor(
-    private readonly url: string,
-    private readonly clave: string,
-    private readonly bucket: string,
+    protected readonly baseUrl: string,
+    protected readonly clave: string,
+    protected readonly bucket: string,
   ) {}
 
   private cabeceras(extra: Record<string, string> = {}): Record<string, string> {
@@ -52,7 +52,7 @@ export class AlmacenSupabase implements Almacen {
   }
 
   async subir(ruta: string, bytes: Buffer, tipo: string): Promise<void> {
-    const res = await fetch(`${this.url}/storage/v1/object/${this.bucket}/${ruta}`, {
+    const res = await fetch(`${this.baseUrl}/storage/v1/object/${this.bucket}/${ruta}`, {
       method: 'POST',
       headers: this.cabeceras({ 'Content-Type': tipo, 'x-upsert': 'false' }),
       body: bytes,
@@ -61,19 +61,19 @@ export class AlmacenSupabase implements Almacen {
   }
 
   async urlFirmada(ruta: string, segundos: number): Promise<string> {
-    const res = await fetch(`${this.url}/storage/v1/object/sign/${this.bucket}/${ruta}`, {
+    const res = await fetch(`${this.baseUrl}/storage/v1/object/sign/${this.bucket}/${ruta}`, {
       method: 'POST',
       headers: this.cabeceras({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ expiresIn: segundos }),
     });
     await this.exigir(res, 'firmar el enlace');
     const { signedURL } = (await res.json()) as { signedURL: string };
-    return `${this.url}/storage/v1${signedURL}`;
+    return `${this.baseUrl}/storage/v1${signedURL}`;
   }
 
   async borrar(rutas: string[]): Promise<void> {
     if (rutas.length === 0) return;
-    const res = await fetch(`${this.url}/storage/v1/object/${this.bucket}`, {
+    const res = await fetch(`${this.baseUrl}/storage/v1/object/${this.bucket}`, {
       method: 'DELETE',
       headers: this.cabeceras({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ prefixes: rutas }),
@@ -151,4 +151,128 @@ export function almacenLocal(): AlmacenLocal | null {
 /** Para las pruebas: cambiar el almacén por uno falso. */
 export function usarAlmacen(a: Almacen | null | undefined): void {
   almacen = a;
+}
+
+// ─── Almacén público (la página del lavadero) ────────────────────────────────
+
+/**
+ * Las imágenes de la página pública de cada lavadero: logo, portada y fotos de
+ * sus trabajos. A diferencia de las de recepción, **son públicas a propósito**:
+ * cualquiera que abra la página las ve, así que van en otro bucket, público, y
+ * se sirven directo desde el CDN de Supabase (sin pasar por la API, que en el
+ * plan gratis de Render se duerme).
+ *
+ * No se guarda nada privado ahí: el editor lo dice, y las fotos se re-codifican
+ * en el panel antes de subirlas, lo que les quita los metadatos (GPS incluido).
+ *
+ * El bucket se crea solo la primera vez que se sube algo, si no existe.
+ */
+export interface AlmacenPublico {
+  readonly nombre: 'supabase' | 'local';
+  subir(ruta: string, bytes: Buffer, tipo: string): Promise<void>;
+  borrar(rutas: string[]): Promise<void>;
+  /** La dirección pública y permanente del archivo. */
+  url(ruta: string): string;
+}
+
+/** Rutas de la página: `<tenant uuid>/<uuid>.<ext>`. */
+export const RUTA_PUBLICA = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png|webp)$/;
+
+class AlmacenPublicoSupabase extends AlmacenSupabase implements AlmacenPublico {
+  // `nombre` viene de la base: 'supabase'.
+  private listo: Promise<void> | null = null;
+
+  /** Crea el bucket público si no existe (409 = ya existe). Una vez por proceso. */
+  private asegurarBucket(): Promise<void> {
+    this.listo ??= (async () => {
+      const res = await fetch(`${this.baseUrl}/storage/v1/bucket`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${this.clave}`, apikey: this.clave, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: this.bucket,
+          name: this.bucket,
+          public: true,
+          file_size_limit: 1_500_000,
+          allowed_mime_types: ['image/jpeg', 'image/png', 'image/webp'],
+        }),
+      });
+      if (!res.ok && res.status !== 409) {
+        const detalle = (await res.text().catch(() => '')).slice(0, 300);
+        // Storage responde 400 "Duplicate" en algunas versiones en vez de 409.
+        if (!/already exists|duplicate/i.test(detalle)) {
+          this.listo = null;
+          throw new Error(`Storage: no se pudo crear el bucket ${this.bucket} (HTTP ${res.status}) ${detalle}`);
+        }
+      }
+    })();
+    return this.listo;
+  }
+
+  override async subir(ruta: string, bytes: Buffer, tipo: string): Promise<void> {
+    await this.asegurarBucket();
+    await super.subir(ruta, bytes, tipo);
+  }
+
+  url(ruta: string): string {
+    return `${this.baseUrl}/storage/v1/object/public/${this.bucket}/${ruta}`;
+  }
+}
+
+class AlmacenPublicoLocal implements AlmacenPublico {
+  readonly nombre = 'local' as const;
+  constructor(readonly dir: string) {}
+
+  private archivo(ruta: string): string {
+    if (!RUTA_PUBLICA.test(ruta)) throw new Error('Ruta de archivo inválida');
+    return path.join(this.dir, ruta);
+  }
+
+  async subir(ruta: string, bytes: Buffer): Promise<void> {
+    const f = this.archivo(ruta);
+    await mkdir(path.dirname(f), { recursive: true });
+    await writeFile(f, bytes, { flag: 'wx' });
+  }
+
+  async borrar(rutas: string[]): Promise<void> {
+    await Promise.all(rutas.map((r) => rm(this.archivo(r), { force: true })));
+  }
+
+  url(ruta: string): string {
+    return `/api/publicos/${ruta}`;
+  }
+
+  /** Para la ruta `/api/publicos/*` (sólo desarrollo y pruebas). */
+  async leer(ruta: string): Promise<Buffer | null> {
+    if (!RUTA_PUBLICA.test(ruta)) return null;
+    return readFile(this.archivo(ruta)).catch(() => null);
+  }
+}
+
+let almacenPublico: AlmacenPublico | null | undefined;
+
+/** El almacén de la página pública, o `null` si las imágenes no están configuradas. */
+export function obtenerAlmacenPublico(): AlmacenPublico | null {
+  if (almacenPublico !== undefined) return almacenPublico;
+  if (config.SUPABASE_URL && config.SUPABASE_SERVICE_ROLE_KEY) {
+    almacenPublico = new AlmacenPublicoSupabase(
+      config.SUPABASE_URL.replace(/\/$/, ''),
+      config.SUPABASE_SERVICE_ROLE_KEY,
+      config.PAGINA_BUCKET,
+    );
+  } else if (process.env.NODE_ENV === 'production') {
+    almacenPublico = null;
+  } else {
+    almacenPublico = new AlmacenPublicoLocal(path.join(config.FOTOS_DIR ?? path.join(tmpdir(), 'qlarity-fotos'), 'publico'));
+  }
+  return almacenPublico;
+}
+
+export function almacenPublicoLocal(): AlmacenPublicoLocal | null {
+  const a = obtenerAlmacenPublico();
+  return a instanceof AlmacenPublicoLocal ? a : null;
+}
+
+/** Para las pruebas. */
+export function usarAlmacenPublico(a: AlmacenPublico | null | undefined): void {
+  almacenPublico = a;
 }

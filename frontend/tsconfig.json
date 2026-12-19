@@ -41,6 +41,6 @@
     // y configura también `resolve.alias` en vite.config.ts.
   },
   // `e2e` también: son pruebas y se rompen igual que el código.
-  "include": ["src", "e2e"],
+  "include": ["src", "e2e", "middleware.ts"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }
