@@ -15,6 +15,7 @@ import EtiquetaWeb from './EtiquetaWeb';
 import { MessageCircle } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from './ui';
+import { abrirWhatsApp } from '../lib/whatsapp';
 
 interface Proxima {
   id: string;
@@ -59,10 +60,7 @@ export default function ProximasReservas() {
 
   const recordar = (t: Proxima) => {
     if (!t.customer_phone) return;
-    window.open(
-      `https://wa.me/${t.customer_phone.replace(/\D/g, '')}?text=${encodeURIComponent(mensajeRecordatorio(t, user?.tenant?.name ?? 'el lavadero'))}`,
-      '_blank',
-    );
+    abrirWhatsApp(t.customer_phone, mensajeRecordatorio(t, user?.tenant?.name ?? 'el lavadero'));
     void api(`/appointments/${t.id}/recordado`, { method: 'POST' }).then(recargar).catch(() => undefined);
   };
   const confirmar = async (t: Proxima) => {

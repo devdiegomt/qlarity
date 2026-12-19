@@ -5,6 +5,7 @@ import EtiquetaWeb from "../components/EtiquetaWeb";
 import FotosRecepcion from "../components/FotosRecepcion";
 import FotoVehiculo from "../components/FotoVehiculo";
 import BotonEncuesta from "../components/BotonEncuesta";
+import BotonAvisarListo from "../components/BotonAvisarListo";
 import SellosCliente from "../components/SellosCliente";
 import { useProximas } from "../components/ProximasReservas";
 import { Link } from "react-router-dom";
@@ -575,6 +576,8 @@ function KanbanCard({
           {accion.label}
         </button>
       )}
+      {/* Listo: avisarle al cliente desde el WhatsApp del lavadero. */}
+      {a.status === "done" && !enAdicional(a) && <BotonAvisarListo turno={a} className="mt-2" />}
       {/* Pasó media hora de la hora agendada y el carro no llegó. */}
       {noHaLlegado(a) && (
         <button
@@ -700,6 +703,12 @@ function DetailModal({
           <Section title="Tarjeta de sellos">
             <SellosCliente appointmentId={data.id} />
           </Section>
+
+          {data.status === "done" && (
+            <Section title="Avisarle al cliente">
+              <BotonAvisarListo turno={data} />
+            </Section>
+          )}
 
           {(data.status === "done" || data.status === "delivered") && (
             <Section title="¿Cómo le fue al cliente?">
