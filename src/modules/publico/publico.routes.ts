@@ -26,6 +26,7 @@ import { conBypassRls, abrirContextoPorSlug, abrirContextoResolviendo } from '..
 import { FORMA_TOKEN, esquemaRespuesta, irAGoogle, responder, verEncuesta } from '../resenas/resenas';
 import { validate } from '../../shared/middleware/validate';
 import { datosParaReservar, horarios, reservar, esquemaReserva } from './reservas';
+import { publica as paginaPublica } from '../pagina/pagina';
 
 const router = Router();
 
@@ -70,6 +71,8 @@ router.get(
 // Sin bypass: `abrirContextoPorSlug` usa la puerta de atrás sólo para traducir
 // el slug a un tenant, y después todo pasa por RLS como en el panel.
 router.get('/lavaderos/:slug/reservas', abrirContextoPorSlug, asyncHandler(datosParaReservar));
+// La página pública del lavadero (logo, servicios, horario...). Ver pagina.ts.
+router.get('/lavaderos/:slug/pagina', abrirContextoPorSlug, asyncHandler(paginaPublica));
 router.get('/lavaderos/:slug/reservas/horarios', abrirContextoPorSlug, asyncHandler(horarios));
 router.post(
   '/lavaderos/:slug/reservas',

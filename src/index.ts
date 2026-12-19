@@ -25,7 +25,7 @@ import resenasRoutes from './modules/resenas/resenas.routes';
 import paquetesRoutes from './modules/fidelizacion/paquetes.routes';
 import { suscripcionRoutes, confirmacionEpaycoRoutes } from './modules/suscripcion/suscripcion.routes';
 import { initBooking }   from './modules/whatsapp/wa-bridge.booking';
-import { almacenLocal }  from './shared/storage/fotos';
+import { almacenLocal, almacenPublicoLocal } from './shared/storage/fotos';
 import Redis             from 'ioredis';
 
 import logger, { httpLogger } from './shared/utils/logger';
@@ -168,6 +168,28 @@ app.get(/^\/api\/archivos\/(.+)$/, (req: Request, res: Response) => {
       res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
       res.send(bytes);
     });
+});
+
+// Imágenes de la página pública cuando no hay Supabase (desarrollo y pruebas).
+// En producción salen directo del CDN de Supabase y esta ruta da 404.
+app.get(/^\/api\/publicos\/(.+)$/, (req: Request, res: Response) => {
+  const local = almacenPublicoLocal();
+  const ruta = (req.params as Record<string, string>)[0];
+  if (!local) {
+    res.status(404).json({ error: 'No encontrado' });
+    return;
+  }
+  void local.leer(ruta).then((bytes) => {
+    if (!bytes) {
+      res.status(404).json({ error: 'No encontrado' });
+      return;
+    }
+    const ext = ruta.split('.').pop();
+    res.setHeader('Content-Type', ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.send(bytes);
+  });
 });
 
 // WhatsApp AI Bridge (consumido por n8n)

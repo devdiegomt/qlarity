@@ -14,6 +14,7 @@ import AvisoLavaderoPage from './pages/AvisoLavaderoPage';
 import ReservarPage from './pages/ReservarPage';
 import CalculadoraPage from './pages/CalculadoraPage';
 import CalificarPage from './pages/CalificarPage';
+import PaginaPublicaPage from './pages/PaginaPublicaPage';
 import DashboardPage from './pages/DashboardPage';
 import AppointmentsPage from './pages/AppointmentsPage';
 import BoardPage from './pages/BoardPage';
@@ -74,6 +75,11 @@ function AppRoutes() {
             justamente la cuenta que más necesita poder rotar su contraseña. */}
         <Route path="cuenta" element={<AccountPage />} />
       </Route>
+
+      {/* La página pública de cada lavadero, en la raíz. Las rutas fijas de
+          arriba ganan siempre; por eso esos nombres no se dan a un lavadero
+          (SLUGS_RESERVADOS en el backend). */}
+      <Route path="/:slug" element={<PaginaPublicaPage />} />
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

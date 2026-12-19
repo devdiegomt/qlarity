@@ -3,6 +3,7 @@ import { VERSION_POLITICA_QLARITY } from '../whatsapp/consentimiento';
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 import type { Request, Response } from 'express';
+import { SLUGS_RESERVADOS } from '../pagina/pagina';
 import * as db from '../../shared/db';
 import { AppError } from '../../shared/middleware/errorHandler';
 import { config } from '../../config';
@@ -43,7 +44,9 @@ export async function register(req: Request, res: Response): Promise<void> {
     'SELECT 1 FROM tenants WHERE slug = $1 LIMIT 1',
     [slug],
   );
-  if (collisions.length > 0) {
+  // La página del lavadero vive en la raíz (`/<slug>`): un nombre igual a una
+  // sección del panel («Login», «Admin») la dejaría inaccesible.
+  if (collisions.length > 0 || SLUGS_RESERVADOS.has(slug) || slug.length < 3) {
     slug = `${baseSlug}-${crypto.randomBytes(3).toString('hex')}`;
   }
 

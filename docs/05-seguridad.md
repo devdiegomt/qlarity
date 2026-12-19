@@ -973,6 +973,28 @@ UPDATE users
 Si es el superadministrador, al entrar tendrá que activarla de nuevo antes de
 usar el panel de administración.
 
+### La página pública del lavadero
+
+Ver `modules/pagina/pagina.ts`. Es pública a propósito, así que lo que muestra
+se eligió para que nada privado salga por ahí:
+
+- **Imágenes en otro bucket, público** (`pagina-publica`, `PAGINA_BUCKET`),
+  separado del de las fotos de recepción, que sigue privado. La API lo crea
+  sola la primera vez si no existe. Sólo acepta JPEG, PNG o WebP de hasta
+  1,5 MB, comprobados por sus primeros bytes. El panel las achica y las
+  re-codifica antes de subirlas, lo que les quita los metadatos (EXIF: la
+  ubicación GPS, el teléfono). El editor pide no subir fotos donde se vean
+  placas o caras de clientes sin su permiso.
+- **Reseñas:** sólo el promedio y la cantidad, y sólo con 3 respuestas o más.
+  Los comentarios no se publican: los clientes los escribieron en una
+  encuesta privada, no para que salieran en internet (Ley 1581).
+- **Lo que el lavadero escribe** (eslogan, «sobre nosotros») se muestra como
+  texto, nunca como HTML. En la vista previa al compartir
+  (`frontend/middleware.ts`) va dentro de atributos HTML y se escapa.
+- **La vista previa al compartir** sólo se arma para los lectores de redes
+  sociales (WhatsApp, Facebook, Instagram…); a cualquier otro visitante el
+  middleware lo deja pasar sin tocar nada.
+
 ## 6. Facturación electrónica (DIAN)
 
 La emisión se delega en **Alegra**, que es el proveedor tecnológico autorizado.

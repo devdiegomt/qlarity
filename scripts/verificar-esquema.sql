@@ -1,7 +1,7 @@
 -- Verifica que la base tenga todo lo que crean las migraciones de Qlarity.
 -- Solo lee: no cambia nada. Si todo está bien, devuelve UNA fila: 'todo en orden'.
--- Generada desde una base con todas las migraciones (npm run db:reset), incluida la
--- de dos pasos. Al agregar una migración nueva, regenerarla o agregar sus columnas.
+-- Generada desde una base con todas las migraciones (npm run db:reset), incluidas la
+-- de dos pasos y la de la página del lavadero. Al agregar una migración nueva, regenerarla o agregar sus columnas.
 WITH esperado(tabla, columnas) AS (VALUES
   ('action_log', ARRAY['id', 'tenant_id', 'user_id', 'user_email', 'user_role', 'method', 'route', 'entity', 'entity_id', 'status_code', 'fields', 'ip', 'created_at']),
   ('appointment_extras', ARRAY['id', 'tenant_id', 'appointment_id', 'service_id', 'price', 'minutes', 'created_at']),
@@ -23,7 +23,7 @@ WITH esperado(tabla, columnas) AS (VALUES
   ('services', ARRAY['id', 'tenant_id', 'name', 'description', 'price_sedan', 'price_suv', 'price_camioneta', 'price_moto', 'price_pickup', 'estimated_minutes', 'is_active', 'sort_order', 'created_at', 'updated_at', 'es_adicional']),
   ('tarjetas_suscripcion', ARRAY['tenant_id', 'customer_id', 'token_cifrado', 'franquicia', 'mascara', 'titular', 'datos_cifrados', 'autorizado_at', 'autorizado_por', 'autorizado_ip', 'intentos', 'ultimo_intento', 'ultimo_error', 'created_at', 'updated_at']),
   ('tenant_usage', ARRAY['id', 'tenant_id', 'month', 'appointments', 'operators', 'services', 'created_at', 'updated_at']),
-  ('tenants', ARRAY['id', 'name', 'slug', 'nit', 'owner_name', 'phone', 'email', 'address', 'city', 'timezone', 'opening_time', 'closing_time', 'bays_count', 'currency', 'plan', 'is_active', 'trial_ends_at', 'billing_provider', 'billing_api_key', 'billing_resolution', 'billing_prefix', 'whatsapp_provider', 'whatsapp_phone', 'whatsapp_enabled', 'created_at', 'updated_at', 'plan_limits_checked_at', 'closed_weekdays', 'booking_days_ahead', 'subscription_status', 'discount_pct', 'discount_until', 'google_review_url', 'fidelidad_sellos_meta', 'fidelidad_dias_regreso', 'primeros_pasos', 'reservas_por_confirmar', 'fidelidad_tiquetera_suma_sellos', 'pagado_hasta', 'plan_programado', 'plan_programado_desde']),
+  ('tenants', ARRAY['id', 'name', 'slug', 'nit', 'owner_name', 'phone', 'email', 'address', 'city', 'timezone', 'opening_time', 'closing_time', 'bays_count', 'currency', 'plan', 'is_active', 'trial_ends_at', 'billing_provider', 'billing_api_key', 'billing_resolution', 'billing_prefix', 'whatsapp_provider', 'whatsapp_phone', 'whatsapp_enabled', 'created_at', 'updated_at', 'plan_limits_checked_at', 'closed_weekdays', 'booking_days_ahead', 'subscription_status', 'discount_pct', 'discount_until', 'google_review_url', 'fidelidad_sellos_meta', 'fidelidad_dias_regreso', 'primeros_pasos', 'reservas_por_confirmar', 'fidelidad_tiquetera_suma_sellos', 'pagado_hasta', 'plan_programado', 'plan_programado_desde', 'pagina_color', 'pagina_eslogan', 'pagina_sobre', 'pagina_instagram', 'pagina_logo', 'pagina_portada', 'pagina_fotos']),
   ('tiqueteras', ARRAY['id', 'tenant_id', 'customer_id', 'paquete_id', 'service_id', 'nombre', 'cantidad', 'usados', 'precio', 'metodo_pago', 'vence_el', 'vendida_por', 'created_at']),
   ('users', ARRAY['id', 'tenant_id', 'email', 'password_hash', 'first_name', 'last_name', 'phone', 'role', 'is_active', 'last_login_at', 'created_at', 'updated_at', 'totp_secreto', 'totp_activo', 'totp_activado_at', 'totp_ultimo_paso', 'totp_respaldo', 'totp_fallos', 'totp_bloqueado_hasta']),
   ('vehicles', ARRAY['id', 'tenant_id', 'customer_id', 'plate', 'vehicle_type', 'brand', 'model', 'color', 'year', 'notes', 'created_at', 'updated_at', 'deleted_at', 'foto_path', 'foto_at']),
