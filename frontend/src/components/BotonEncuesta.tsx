@@ -9,6 +9,7 @@
 import { MessageCircleHeart } from 'lucide-react';
 import { api } from '../lib/api';
 import { useToast } from './ui';
+import { enlaceWhatsApp } from '../lib/whatsapp';
 
 interface Encuesta {
   token: string;
@@ -33,7 +34,7 @@ export default function BotonEncuesta({ appointmentId, compacto = false }: { app
       const url = `${window.location.origin}/calificar/${e.token}`;
       if (e.respondida) toast.success('Este cliente ya respondió la encuesta');
       if (e.telefono) {
-        const destino = `https://wa.me/${e.telefono.replace(/\D/g, '')}?text=${encodeURIComponent(mensajeEncuesta(e, url))}`;
+        const destino = enlaceWhatsApp(e.telefono, mensajeEncuesta(e, url));
         if (ventana) ventana.location.href = destino;
         else window.location.href = destino;
       } else {

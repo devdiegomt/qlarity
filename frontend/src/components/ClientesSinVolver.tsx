@@ -9,6 +9,7 @@ import { MessageCircle } from 'lucide-react';
 import { api } from '../lib/api';
 import { useToast } from './ui';
 import type { Sellos } from './SellosCliente';
+import { enlaceWhatsApp } from '../lib/whatsapp';
 
 interface Cliente {
   id: string;
@@ -57,7 +58,7 @@ export default function ClientesSinVolver() {
     const ventana = window.open('about:blank', '_blank');
     try {
       const inv = await api<Invitacion>(`/customers/${c.id}/invitado`, { method: 'POST' });
-      const destino = `https://wa.me/${c.telefono.replace(/\D/g, '')}?text=${encodeURIComponent(mensajeInvitacion(c, inv, window.location.origin))}`;
+      const destino = enlaceWhatsApp(c.telefono, mensajeInvitacion(c, inv, window.location.origin));
       if (ventana) ventana.location.href = destino;
       else window.location.href = destino;
       setDatos((d) => (d ? { ...d, clientes: d.clientes.filter((x) => x.id !== c.id) } : d));
