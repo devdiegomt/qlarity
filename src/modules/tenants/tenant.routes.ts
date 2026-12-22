@@ -27,7 +27,9 @@ router.patch('/me/pagina', authorize('admin'), validate(pagina.esquemaPagina), a
 router.post(
   '/me/pagina/imagen',
   authorize('admin'),
-  express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '2mb' }),
+  // 16 MB por el video de portada; las imágenes tienen su propio tope (1,5 MB)
+  // en el controlador.
+  express.raw({ type: ['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm'], limit: '16mb' }),
   asyncHandler(pagina.subirImagen),
 );
 router.delete('/me/pagina/imagen', authorize('admin'), asyncHandler(pagina.borrarImagen));

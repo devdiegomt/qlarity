@@ -121,6 +121,10 @@ Nomenclatura: `RF-<módulo>-<n>`.
 | RF-WEB-3 | De las reseñas sólo se publica el promedio y la cantidad, y sólo con 3 respuestas o más; nunca los comentarios | `pagina.ts` |
 | RF-WEB-4 | Al compartir el enlace, WhatsApp e Instagram muestran el nombre, el eslogan y la portada del lavadero | `frontend/middleware.ts` |
 | RF-WEB-5 | Un lavadero no puede llamarse como una sección del panel (`login`, `board`…): su página quedaría inaccesible | `SLUGS_RESERVADOS` |
+| RF-WEB-6 | La página tiene dos estilos, Clásico y Lujo; el administrador elige en Mi página. Lujo: negro con su color de acento, portada a pantalla completa (video o foto), cifras, servicios con foto, comparador de antes y después, opiniones, preguntas frecuentes | `PaginaLujo`, `pagina_estilo` |
+| RF-WEB-7 | Video de portada MP4 o WebM de hasta 15 MB, comprobado por su firma; un MOV de iPhone se rechaza explicando cómo exportarlo | `subirImagen` |
+| RF-WEB-8 | Las cifras son reales: turnos entregados (desde 20), años desde la fundación, servicios, calificación | `publica` |
+| RF-WEB-9 | Una opinión sale en la página sólo si el cliente lo autorizó en la encuesta (casilla desmarcada por defecto), con 4 o 5 estrellas y comentario; con su nombre de pila e inicial y su carro. Si el cliente pide borrar sus datos, deja de salir | `appointment_reviews.publicar`, `CalificarPage` |
 
 ### Multi-tenancy
 

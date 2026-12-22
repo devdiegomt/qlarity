@@ -155,16 +155,19 @@ export async function verEncuesta(req: Request, res: Response): Promise<void> {
 export const esquemaRespuesta = z.object({
   estrellas: z.number().int().min(1, 'Elige de 1 a 5 estrellas').max(5, 'Elige de 1 a 5 estrellas'),
   comentario: z.string().trim().max(1000).optional().nullable(),
+  // Autoriza que su opinión salga en la página del lavadero, con su nombre de
+  // pila e inicial. Sin esto no se publica (Ley 1581: autorización previa).
+  publicar: z.boolean().optional(),
 });
 
 export async function responder(req: Request, res: Response): Promise<void> {
-  const { estrellas, comentario } = req.body as z.infer<typeof esquemaRespuesta>;
+  const { estrellas, comentario, publicar } = req.body as z.infer<typeof esquemaRespuesta>;
   // Se responde una vez: la condición va en el UPDATE para que dos envíos a la
   // vez no se pisen.
   const { rowCount } = await db.query(
-    `UPDATE appointment_reviews SET rating = $2, comment = $3, answered_at = NOW()
+    `UPDATE appointment_reviews SET rating = $2, comment = $3, publicar = $4, answered_at = NOW()
       WHERE token = $1 AND answered_at IS NULL`,
-    [req.params.token, estrellas, comentario || null],
+    [req.params.token, estrellas, comentario || null, Boolean(publicar && comentario)],
   );
   const e = await leerEncuesta(param(req, 'token'));
   if (!rowCount) throw new AppError('Esta encuesta ya fue respondida. ¡Gracias!', 409, { codigo: 'YA_RESPONDIDA' });
