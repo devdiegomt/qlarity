@@ -125,6 +125,7 @@ Nomenclatura: `RF-<módulo>-<n>`.
 | RF-WEB-7 | Video de portada MP4 o WebM de hasta 15 MB, comprobado por su firma; un MOV de iPhone se rechaza explicando cómo exportarlo | `subirImagen` |
 | RF-WEB-8 | Las cifras son reales: turnos entregados (desde 20), años desde la fundación, servicios, calificación | `publica` |
 | RF-WEB-9 | Una opinión sale en la página sólo si el cliente lo autorizó en la encuesta (casilla desmarcada por defecto), con 4 o 5 estrellas y comentario; con su nombre de pila e inicial y su carro. Si el cliente pide borrar sus datos, deja de salir | `appointment_reviews.publicar`, `CalificarPage` |
+| RF-WEB-10 | La página Lujo tiene animaciones sutiles: entrada de la portada, barra que se vuelve sólida, parallax del fondo, secciones que aparecen al bajar, cifras que cuentan, comparador que se mueve una vez, brillo en los botones. Con «reducir movimiento» del teléfono todo aparece quieto y las cifras en su valor final | `PaginaLujo`, `paginaLujo.css` |
 
 ### Multi-tenancy
 
