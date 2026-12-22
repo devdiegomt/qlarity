@@ -69,6 +69,7 @@ interface FilaPago {
   referencia: string;
   plan: string;
   tipo: 'mensualidad' | 'mejora';
+  automatico: boolean;
   plan_anterior: string | null;
   monto: number;
   estado: EstadoPago;
@@ -78,7 +79,7 @@ interface FilaPago {
   cubre_hasta: string | null;
 }
 
-const COLUMNAS_PAGO = `id, tenant_id, referencia, plan, tipo, plan_anterior, monto, estado, prueba, ref_payco,
+const COLUMNAS_PAGO = `id, tenant_id, referencia, plan, tipo, automatico, plan_anterior, monto, estado, prueba, ref_payco,
   to_char(cubre_desde, 'YYYY-MM-DD') AS cubre_desde, to_char(cubre_hasta, 'YYYY-MM-DD') AS cubre_hasta`;
 
 /** Referencia corta, única y sin datos del lavadero: viaja a ePayco como factura. */
@@ -205,16 +206,30 @@ export async function programarCambio(req: Request): Promise<{ plan: string; des
     plan.id,
     opcion.desde,
   ]);
+  await anotarPlanElegido(req.tenantId!, plan.id);
   logger.info({ tenantId: req.tenantId, plan: plan.id, desde: opcion.desde }, 'Cambio de plan programado');
   return { plan: plan.id, desde: opcion.desde! };
 }
 
 export async function cancelarCambio(tenantId: string): Promise<void> {
-  await db.query('UPDATE tenants SET plan_programado = NULL, plan_programado_desde = NULL WHERE id = $1', [tenantId]);
+  const { rows } = await db.query<{ plan: string }>(
+    `UPDATE tenants SET plan_programado = NULL, plan_programado_desde = NULL
+      WHERE id = $1 AND plan_programado IS NOT NULL RETURNING plan`,
+    [tenantId],
+  );
+  if (rows[0]) await anotarPlanElegido(tenantId, rows[0].plan);
 }
 
-/** Lo que llega de ePayco, por la confirmación o por la consulta. */
-async function verificarQueCabe(
+/**
+ * El cliente escogió este plan desde «Planes» (lo pagó, lo programó o decidió
+ * quedarse en él): si tiene tarjeta guardada, es el que se le cobra. Nunca se
+ * llama por un cobro automático, que no es una elección.
+ */
+async function anotarPlanElegido(tenantId: string, plan: string): Promise<void> {
+  await db.query('UPDATE tarjetas_suscripcion SET plan_elegido = $2, updated_at = NOW() WHERE tenant_id = $1', [tenantId, plan]);
+}
+
+export async function verificarQueCabe(
   tenantId: string,
   plan: { name: string; max_operators: number | null; max_services: number | null; max_bays: number | null },
 ): Promise<void> {
@@ -241,6 +256,7 @@ async function verificarQueCabe(
   }
 }
 
+/** Lo que llega de ePayco, por la confirmación o por la consulta. */
 export type DatosEpayco = Record<string, string | undefined>;
 
 export interface Resultado {
@@ -333,6 +349,7 @@ async function aceptar(pago: FilaPago, datos: Array<string | number | null>): Pr
   );
   const t = rows[0];
   const hoy = hoyEn(t.timezone);
+  if (!pago.automatico) await anotarPlanElegido(pago.tenant_id, pago.plan);
 
   if (pago.tipo === 'mejora') {
     // Subir de plan: ya, y hasta donde estaba pagado. La fecha no se mueve.
@@ -405,6 +422,11 @@ async function reversar(pago: FilaPago, datos: Array<string | number | null>): P
     // La mejora no movió la fecha: lo que se deshace es el plan.
     if (pago.plan_anterior) {
       await db.query('UPDATE tenants SET plan = $2 WHERE id = $1 AND plan = $3', [pago.tenant_id, pago.plan_anterior, pago.plan]);
+      await db.query('UPDATE tarjetas_suscripcion SET plan_elegido = $2, updated_at = NOW() WHERE tenant_id = $1 AND plan_elegido = $3', [
+        pago.tenant_id,
+        pago.plan_anterior,
+        pago.plan,
+      ]);
     }
   } else if (pago.cubre_desde && pago.cubre_hasta) {
     await db.query(

@@ -813,6 +813,8 @@ function PlanTab() {
   const [pagos, setPagos] = useState<PagoHecho[]>([]);
   const [opciones, setOpciones] = useState<OpcionesPlan | null>(null);
   const [aProgramar, setAProgramar] = useState<OpcionPlan | null>(null);
+  // Programar un cambio, o cancelarlo, también cambia el plan que cobra la tarjeta guardada.
+  const [revision, setRevision] = useState(0);
   const cargarOpciones = useCallback(() => {
     api<OpcionesPlan>('/suscripcion/opciones').then(setOpciones).catch(() => setOpciones(null));
   }, []);
@@ -842,6 +844,7 @@ function PlanTab() {
         toast.success(`Listo: pasas a ${nombreDe(o.plan)} el ${fechaCorta(o.desde!)}.`);
         olvidarSuscripcion();
         cargarOpciones();
+        setRevision((r) => r + 1);
       })
       .catch((err: Error) => toast.error(err.message))
       .finally(() => setAbriendo(null));
@@ -853,6 +856,7 @@ function PlanTab() {
         toast.success(`Te quedas en ${nombreDe(planId)}.`);
         olvidarSuscripcion();
         cargarOpciones();
+        setRevision((r) => r + 1);
       })
       .catch((err: Error) => toast.error(err.message))
       .finally(() => setAbriendo(null));
@@ -1007,7 +1011,7 @@ function PlanTab() {
       </section>
 
       {puedePagar && (
-        <PagoAutomatico montoMensual={opciones?.opciones.find((o) => o.plan === (opciones.programado?.plan ?? plan.id))?.monto ?? null} />
+        <PagoAutomatico key={revision} />
       )}
 
       {aProgramar && (

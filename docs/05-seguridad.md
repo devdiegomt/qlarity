@@ -883,6 +883,9 @@ lavadero en ePayco y cobra cada mes con el token:
 - **Autorización explícita:** sin la casilla marcada, el servidor no guarda
   nada (400). Quitar la tarjeta la borra de Qlarity y de ePayco, y se puede
   hacer aunque la cuenta esté vencida.
+- **Sólo el plan elegido:** `plan_elegido` guarda el plan que el administrador
+  escogió. Si está vacío, o no es el plan que se renueva, no se cobra. El plan
+  de la prueba (Estudio Pro) no cuenta como elegido.
 - **Sin cobros dobles:** el pago se registra antes de llamar a ePayco y con la
   tarjeta bloqueada (`FOR UPDATE SKIP LOCKED`). Mientras haya un cobro
   automático pendiente, no se intenta otro.

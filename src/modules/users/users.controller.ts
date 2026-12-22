@@ -63,6 +63,16 @@ export async function update(req: Request, res: Response): Promise<void> {
     throw new AppError('No puedes cambiar tu propio rol', 400);
   }
 
+  // Pasar a operario a un usuario activo cuenta para el límite del plan, igual
+  // que crearlo: antes se creaba un administrador y se le cambiaba el rol.
+  if (body.role === 'operator') {
+    const { rows: actual } = await db.query<Pick<UserRow, 'is_active' | 'role'>>(
+      'SELECT is_active, role FROM users WHERE id = $1 AND tenant_id = $2',
+      [req.params.id, req.tenantId],
+    );
+    if (actual[0]?.is_active && actual[0].role !== 'operator') await verificarLimite(req.tenantId!, 'operators');
+  }
+
   const updates: string[] = [];
   const values: unknown[] = [];
   let idx = 1;

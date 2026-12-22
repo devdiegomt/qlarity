@@ -76,12 +76,12 @@ export function planLimit(resource: PlanResource): RequestHandler {
 }
 
 /**
- * Lanza 403 si el plan del lavadero no deja sumar uno más de `resource`.
- * Lo usa `planLimit` al crear, y también **reactivar** un operario o un
- * servicio: antes el botón de activar se saltaba el límite, y desactivar y
- * reactivar dejaba tener más de los que el plan permite.
+ * Lanza 403 si el plan del lavadero no deja sumar `cuantos` más de `resource`.
+ * Lo usa `planLimit` al crear, y todo lo demás que suma: **reactivar** un
+ * operario o un servicio, **pasar a operario** a otro usuario y los servicios
+ * iniciales del registro, que llegan varios a la vez.
  */
-export async function verificarLimite(tenantId: string, resource: PlanResource): Promise<void> {
+export async function verificarLimite(tenantId: string, resource: PlanResource, cuantos = 1): Promise<void> {
       const { rows: tenantRows } = await db.query<{ plan: string; bays_count: number }>(
         'SELECT plan, bays_count FROM tenants WHERE id = $1',
         [tenantId],
@@ -104,7 +104,7 @@ export async function verificarLimite(tenantId: string, resource: PlanResource):
             [tenantId],
           );
           const current = parseInt(rows[0].count, 10);
-          if (plan.max_operators !== null && current >= plan.max_operators) {
+          if (plan.max_operators !== null && current + cuantos > plan.max_operators) {
             throw new AppError(
               `Tu plan "${plan.name}" permite máximo ${plan.max_operators} operadores. ` +
                 `Actualmente tienes ${current}. Actualiza tu plan para agregar más.`,
@@ -141,7 +141,7 @@ export async function verificarLimite(tenantId: string, resource: PlanResource):
             [tenantId],
           );
           const current = parseInt(rows[0].count, 10);
-          if (plan.max_services !== null && current >= plan.max_services) {
+          if (plan.max_services !== null && current + cuantos > plan.max_services) {
             throw new AppError(
               `Tu plan "${plan.name}" permite máximo ${plan.max_services} servicios activos. ` +
                 `Actualmente tienes ${current}.`,

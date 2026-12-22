@@ -5,6 +5,7 @@ import crypto from 'crypto';
 import type { Request, Response } from 'express';
 import { SLUGS_RESERVADOS } from '../pagina/pagina';
 import * as db from '../../shared/db';
+import { verificarLimite } from '../../shared/middleware/planLimits';
 import { AppError } from '../../shared/middleware/errorHandler';
 import { config } from '../../config';
 import type { OnboardingRegisterBody } from '../../shared/middleware/validate';
@@ -197,6 +198,10 @@ const DEFAULTS: Array<ServiceInput & { estimatedMinutes: number }> = [
 
 export async function addDefaultServices(req: Request, res: Response): Promise<void> {
   const { services } = req.body as { services?: ServiceInput[] };
+
+  // Cuentan para el límite del plan, todos juntos: o caben todos o no se crea ninguno.
+  const cuantos = Array.isArray(services) && services.length > 0 ? services.length : DEFAULTS.length;
+  await verificarLimite(req.tenantId!, 'services', cuantos);
 
   if (!Array.isArray(services) || services.length === 0) {
     for (let i = 0; i < DEFAULTS.length; i++) {

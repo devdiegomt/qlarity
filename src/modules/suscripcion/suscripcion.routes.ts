@@ -26,7 +26,7 @@ import {
   type DatosEpayco,
 } from './suscripcion';
 import { DIAS_PARA_RENOVAR, MESES_DE_ADELANTO, opciones, situacionDe } from './opciones';
-import { esquemaTarjeta, estadoPagoAutomatico, inscribirTarjeta, quitarTarjeta } from './pagoAutomatico';
+import { elegirPlan, esquemaPlanElegido, esquemaTarjeta, estadoPagoAutomatico, inscribirTarjeta, quitarTarjeta } from './pagoAutomatico';
 
 export const suscripcionRoutes = Router();
 suscripcionRoutes.use(authenticate, requireTenant);
@@ -89,6 +89,15 @@ suscripcionRoutes.post(
   validate(esquemaTarjeta),
   asyncHandler(async (req: Request, res: Response) => {
     res.status(201).json(await inscribirTarjeta(req));
+  }),
+);
+
+suscripcionRoutes.post(
+  '/pago-automatico/plan',
+  authorize('admin'),
+  validate(esquemaPlanElegido),
+  asyncHandler(async (req: Request, res: Response) => {
+    res.json(await elegirPlan(req));
   }),
 );
 

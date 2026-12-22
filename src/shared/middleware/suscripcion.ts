@@ -117,6 +117,8 @@ function permitidaSiempre(req: Request): boolean {
   // quitarla, que no puede depender de estar al día.
   if ((req.method === 'POST' || req.method === 'DELETE') && /^\/api\/suscripcion\/pago-automatico\/?$/.test(ruta)) return true;
   if (req.method !== 'POST') return false;
+  // Elegir el plan de esa tarjeta: sin eso no se cobra, y la cuenta no vuelve a estar al día.
+  if (/^\/api\/suscripcion\/pago-automatico\/plan\/?$/.test(ruta)) return true;
   // Derecho de supresión (Ley 1581): no depende de que el lavadero pague.
   if (/^\/api\/customers\/[^/]+\/anonimizar\/?$/.test(ruta)) return true;
   // Pagar: justamente lo que tiene que poder hacer quien tiene la cuenta vencida.
