@@ -176,33 +176,46 @@ export interface AlmacenPublico {
 }
 
 /** Rutas de la página: `<tenant uuid>/<uuid>.<ext>`. */
-export const RUTA_PUBLICA = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png|webp)$/;
+export const RUTA_PUBLICA = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png|webp|mp4|webm)$/;
+
+/** Lo que acepta el bucket público: imágenes y el video corto de portada. */
+export const TIPOS_PUBLICOS = ['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm'];
+export const MAX_BYTES_PUBLICO = 16_000_000;
 
 class AlmacenPublicoSupabase extends AlmacenSupabase implements AlmacenPublico {
   // `nombre` viene de la base: 'supabase'.
   private listo: Promise<void> | null = null;
 
-  /** Crea el bucket público si no existe (409 = ya existe). Una vez por proceso. */
+  /**
+   * Crea el bucket público si no existe, y si ya existía le deja la
+   * configuración al día (público, tipos y tamaño): se creó primero sólo para
+   * imágenes y después se sumó el video. Una vez por proceso.
+   */
   private asegurarBucket(): Promise<void> {
     this.listo ??= (async () => {
-      const res = await fetch(`${this.baseUrl}/storage/v1/bucket`, {
+      const cabeceras = { Authorization: `Bearer ${this.clave}`, apikey: this.clave, 'Content-Type': 'application/json' };
+      const ajustes = { public: true, file_size_limit: MAX_BYTES_PUBLICO, allowed_mime_types: TIPOS_PUBLICOS };
+      const creado = await fetch(`${this.baseUrl}/storage/v1/bucket`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${this.clave}`, apikey: this.clave, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id: this.bucket,
-          name: this.bucket,
-          public: true,
-          file_size_limit: 1_500_000,
-          allowed_mime_types: ['image/jpeg', 'image/png', 'image/webp'],
-        }),
+        headers: cabeceras,
+        body: JSON.stringify({ id: this.bucket, name: this.bucket, ...ajustes }),
       });
-      if (!res.ok && res.status !== 409) {
-        const detalle = (await res.text().catch(() => '')).slice(0, 300);
-        // Storage responde 400 "Duplicate" en algunas versiones en vez de 409.
-        if (!/already exists|duplicate/i.test(detalle)) {
-          this.listo = null;
-          throw new Error(`Storage: no se pudo crear el bucket ${this.bucket} (HTTP ${res.status}) ${detalle}`);
-        }
+      if (creado.ok) return;
+      const detalle = (await creado.text().catch(() => '')).slice(0, 300);
+      // Storage responde 409, o 400 «Duplicate» en algunas versiones, si ya existe.
+      if (creado.status !== 409 && !/already exists|duplicate/i.test(detalle)) {
+        this.listo = null;
+        throw new Error(`Storage: no se pudo crear el bucket ${this.bucket} (HTTP ${creado.status}) ${detalle}`);
+      }
+      const ajustado = await fetch(`${this.baseUrl}/storage/v1/bucket/${this.bucket}`, {
+        method: 'PUT',
+        headers: cabeceras,
+        body: JSON.stringify(ajustes),
+      });
+      if (!ajustado.ok) {
+        this.listo = null;
+        const d = (await ajustado.text().catch(() => '')).slice(0, 300);
+        throw new Error(`Storage: no se pudo ajustar el bucket ${this.bucket} (HTTP ${ajustado.status}) ${d}`);
       }
     })();
     return this.listo;

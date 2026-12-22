@@ -30,6 +30,9 @@ export default function CalificarPage() {
   const [noExiste, setNoExiste] = useState(false);
   const [estrellas, setEstrellas] = useState(0);
   const [comentario, setComentario] = useState('');
+  // Autoriza publicar su opinión en la página del lavadero. Desmarcado por
+  // defecto: la autorización tiene que ser expresa (Ley 1581).
+  const [publicar, setPublicar] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,7 +54,7 @@ export default function CalificarPage() {
     setEnviando(true);
     setError(null);
     try {
-      setE(await api<Encuesta>(base, { method: 'POST', body: { estrellas, comentario: comentario.trim() || null } }));
+      setE(await api<Encuesta>(base, { method: 'POST', body: { estrellas, comentario: comentario.trim() || null, publicar: publicar && comentario.trim().length > 0 } }));
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -131,6 +134,20 @@ export default function CalificarPage() {
               maxLength={1000}
               className="w-full px-4 py-3 bg-white border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand-600 focus:border-transparent outline-hidden text-base text-gray-900"
             />
+            {comentario.trim().length > 0 && (
+              <label className="mt-3 flex items-start gap-2.5 text-sm text-gray-700">
+                <input
+                  type="checkbox"
+                  checked={publicar}
+                  onChange={(x) => setPublicar(x.target.checked)}
+                  className="mt-0.5 w-4 h-4 shrink-0"
+                />
+                <span>
+                  Autorizo que mi opinión aparezca en la página de {e.lavadero}, con mi nombre y la inicial de mi
+                  apellido.
+                </span>
+              </label>
+            )}
 
             {error && (
               <div role="alert" className="mt-4 bg-red-50 border border-red-200 text-red-800 text-sm px-4 py-3 rounded-lg">

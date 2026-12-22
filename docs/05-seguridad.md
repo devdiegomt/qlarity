@@ -994,6 +994,18 @@ se eligió para que nada privado salga por ahí:
 - **La vista previa al compartir** sólo se arma para los lectores de redes
   sociales (WhatsApp, Facebook, Instagram…); a cualquier otro visitante el
   middleware lo deja pasar sin tocar nada.
+- **Estilo Lujo:**
+  - **Video de portada:** MP4 o WebM de hasta 15 MB, comprobado por su firma.
+    Un MOV de iPhone se rechaza, porque no se ve en todos los teléfonos. El
+    bucket público acepta video desde este cambio: la API le actualiza la
+    configuración sola si ya existía.
+  - **CSP:** `media-src 'self' https://*.supabase.co`. Sin ella, el video caía
+    en `default-src 'self'` y no se veía.
+  - **Opiniones:** sólo las que el cliente autorizó en la encuesta, con una
+    casilla que viene desmarcada (la autorización tiene que ser expresa), y
+    con 4 o 5 estrellas y comentario. Sale su nombre de pila con la inicial
+    del apellido y su carro. Si el cliente pide borrar sus datos, la
+    autorización se revoca y la página deja de mostrar sus opiniones.
 
 ## 6. Facturación electrónica (DIAN)
 

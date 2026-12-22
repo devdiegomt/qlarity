@@ -184,8 +184,9 @@ app.get(/^\/api\/publicos\/(.+)$/, (req: Request, res: Response) => {
       res.status(404).json({ error: 'No encontrado' });
       return;
     }
-    const ext = ruta.split('.').pop();
-    res.setHeader('Content-Type', ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg');
+    const ext = ruta.split('.').pop() ?? '';
+    const tipos: Record<string, string> = { png: 'image/png', webp: 'image/webp', mp4: 'video/mp4', webm: 'video/webm' };
+    res.setHeader('Content-Type', tipos[ext] ?? 'image/jpeg');
     res.setHeader('Cache-Control', 'public, max-age=3600');
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     res.send(bytes);

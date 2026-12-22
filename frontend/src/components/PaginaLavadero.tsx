@@ -11,13 +11,14 @@
  * entre modo claro y oscuro.
  */
 import { CalendarCheck, Clock, ExternalLink, MapPin, MessageCircle, Phone, Star } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { formatCOP } from '../lib/format';
 
 export interface DatosPagina {
   slug: string;
   nombre: string;
+  estilo: 'clasico' | 'lujo';
   color: string | null;
   eslogan: string | null;
   sobre: string | null;
@@ -25,18 +26,24 @@ export interface DatosPagina {
   logo: string | null;
   portada: string | null;
   fotos: { ruta: string; url: string | null }[];
+  video: string | null;
+  fundado: number | null;
+  faq: { pregunta: string; respuesta: string }[];
+  antesDespues: { antes: string | null; despues: string | null }[];
   direccion: string | null;
   ciudad: string | null;
   telefono: string | null;
   horario: { apertura: string; cierre: string; diasCerrados: number[] };
   ahora: { abierto: boolean; cierra: string | null; abre: { enDias: number; hora: string } | null };
-  servicios: { nombre: string; descripcion: string | null; minutos: number | null; adicional: boolean; desde: number }[];
+  servicios: { nombre: string; descripcion: string | null; minutos: number | null; adicional: boolean; desde: number; foto: string | null }[];
   calificacion: { promedio: number; total: number } | null;
+  opiniones: { nombre: string | null; carro: string | null; estrellas: number; comentario: string }[];
+  cifras: { atendidos: number | null };
   recibeReservas: boolean;
 }
 
 /** `+57 300…` → `57300…` para wa.me; un celular colombiano sin indicativo lo recibe. */
-function soloDigitos(telefono: string): string {
+export function soloDigitos(telefono: string): string {
   const d = telefono.replace(/\D/g, '');
   return d.length === 10 && d.startsWith('3') ? `57${d}` : d;
 }
@@ -72,14 +79,14 @@ export function diasAbiertos(cerrados: number[]): string {
   return mayuscula(nombres.length === 1 ? nombres[0] : `${nombres.slice(0, -1).join(', ')} y ${nombres[nombres.length - 1]}`);
 }
 
-function textoAhora(a: DatosPagina['ahora']): string {
+export function textoAhora(a: DatosPagina['ahora']): string {
   if (a.abierto) return `Abierto · cierra a las ${hora12(a.cierra!)}`;
   if (!a.abre) return 'Cerrado';
   const cuando = a.abre.enDias === 0 ? 'hoy' : a.abre.enDias === 1 ? 'mañana' : `el ${DIAS[(new Date().getDay() + a.abre.enDias) % 7]}`;
   return `Cerrado · abre ${cuando} a las ${hora12(a.abre.hora)}`;
 }
 
-function duracion(min: number | null): string | null {
+export function duracion(min: number | null): string | null {
   if (!min) return null;
   if (min < 60) return `${min} min`;
   const h = Math.floor(min / 60);
@@ -87,13 +94,27 @@ function duracion(min: number | null): string | null {
   return m ? `${h} h ${m} min` : `${h} h`;
 }
 
-interface Props {
+/** El estilo Lujo va en su propio archivo, con sus tipografías: sólo se descarga si hace falta. */
+const PaginaLujo = lazy(() => import('./PaginaLujo'));
+
+export default function PaginaLavadero(props: Props) {
+  if (props.datos.estilo === 'lujo') {
+    return (
+      <Suspense fallback={<div className="min-h-[60vh]" style={{ backgroundColor: '#0a0a0a' }} aria-busy="true" />}>
+        <PaginaLujo {...props} />
+      </Suspense>
+    );
+  }
+  return <PaginaClasica {...props} />;
+}
+
+export interface Props {
   datos: DatosPagina;
   /** En la vista previa los enlaces no navegan. */
   vistaPrevia?: boolean;
 }
 
-export default function PaginaLavadero({ datos: d, vistaPrevia }: Props) {
+function PaginaClasica({ datos: d, vistaPrevia }: Props) {
   const color = d.color ?? COLOR_POR_DEFECTO;
   const sobreColor = textoSobre(color);
   const lugar = [d.direccion, d.ciudad].filter(Boolean).join(', ');

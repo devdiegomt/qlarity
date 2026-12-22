@@ -382,6 +382,16 @@
   }
 }
 
+/* Página del lavadero, estilo Lujo: la foto de portada se acerca muy despacio.
+   Con «reducir movimiento» la regla de abajo la deja quieta. */
+@keyframes lujo-acercar {
+  from { transform: scale(1); }
+  to { transform: scale(1.08); }
+}
+.lujo-acercar {
+  animation: lujo-acercar 24s ease-out both;
+}
+
 /* Toast animation */
 @keyframes slide-in {
   from { transform: translateX(100%); opacity: 0; }

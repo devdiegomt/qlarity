@@ -149,6 +149,14 @@ export async function anonimizarCliente(
   );
   const hecho = (rowCount ?? 0) > 0;
   if (hecho) {
+    // Sus opiniones dejan de salir en la página del lavadero: el permiso que
+    // dio para publicarlas se revoca con lo demás.
+    await db.query(
+      `UPDATE appointment_reviews SET publicar = false
+        WHERE tenant_id = $1 AND publicar AND appointment_id IN (SELECT id FROM appointments WHERE tenant_id = $1 AND customer_id = $2)`,
+      [tenantId, customerId],
+    );
+
     // Las fotos de su vehículo también son datos suyos (la placa se ve). Se
     // conservan sólo las de un turno con reclamo abierto: ahí hay un deber de
     // conservar la prueba, que es la excepción que la Ley 1581 contempla.
