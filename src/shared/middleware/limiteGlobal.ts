@@ -31,7 +31,7 @@
  * además tiene su propio límite por email (auth.routes.ts).
  */
 import jwt from 'jsonwebtoken';
-import rateLimit, { type RateLimitRequestHandler } from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator, type RateLimitRequestHandler } from 'express-rate-limit';
 import type { Request } from 'express';
 import { config } from '../../config';
 import type { JwtPayload } from '../../types/api';
@@ -48,7 +48,10 @@ export function claveDelLimite(req: Request): string {
       // va a recibir un 401 más adelante; acá sólo importa no darle cuota propia.
     }
   }
-  return `ip:${req.ip ?? 'desconocida'}`;
+  // Con IPv6 cada conexión tiene miles de direcciones de su mismo bloque: se
+  // cuenta por el bloque (/56), no por la dirección, o rotarlas se saltaría el
+  // límite. Lo que la operadora móvil le da a un celular es un bloque así.
+  return req.ip ? `ip:${ipKeyGenerator(req.ip)}` : 'ip:desconocida';
 }
 
 /**

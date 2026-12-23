@@ -107,4 +107,12 @@ describe('límite global por usuario', () => {
     expect(claveDelLimite(sinToken as never)).toBe('ip:10.0.0.1');
     expect(claveDelLimite(vencido as never)).toBe('ip:10.0.0.1');
   });
+
+  it('con IPv6 cuenta por bloque: rotar direcciones del mismo bloque no da cuota nueva', () => {
+    const una = { headers: {}, ip: '2800:484:abcd:1200::1' };
+    const otra = { headers: {}, ip: '2800:484:abcd:12ff:aaaa:bbbb:cccc:dddd' };
+    const ajena = { headers: {}, ip: '2800:484:abcd:1300::1' };
+    expect(claveDelLimite(una as never)).toBe(claveDelLimite(otra as never));
+    expect(claveDelLimite(ajena as never)).not.toBe(claveDelLimite(una as never));
+  });
 });
