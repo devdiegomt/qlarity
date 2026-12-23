@@ -9,6 +9,7 @@ import app from '../src/index';
 import * as db from '../src/shared/db';
 import { calcularFirma } from '../src/modules/suscripcion/epayco';
 import { MAX_INTENTOS, cobrarRenovaciones, cobrarSiToca, tocaIntento } from '../src/modules/suscripcion/pagoAutomatico';
+import { MIGRACION_PLAN_ELEGIDO } from '../src/shared/db/migrate-plan-elegido';
 import { conBypassRlsFueraDePeticion } from '../src/shared/middleware/rls';
 
 describe('cuándo toca intentar', () => {
@@ -29,6 +30,7 @@ const CLIENTE = 'cliente-automatico';
 const P_KEY = 'llave-automatico';
 const ENV = { P_CUST_ID_CLIENT: CLIENTE, P_KEY, PUBLIC_KEY: 'pub-auto', PRIVATE_KEY: 'priv-auto', EPAYCO_APIFY_URL: 'simulado' };
 const TARJETA = {
+  plan: 'estudio',
   token: 'tokSimulado123',
   docType: 'CC',
   docNumber: '1234567890',
@@ -267,7 +269,7 @@ describe('el cobro automático', () => {
   });
 
   it('en la prueba cobra el día que termina; con un cambio programado cobra el plan nuevo', async () => {
-    await ponerTenant({ subscription_status: 'trial', pagado_hasta: null, trial_ends_at: new Date(Date.now() - 3_600_000) });
+    await ponerTenant({ subscription_status: 'trial', plan: 'estudio_pro', pagado_hasta: null, trial_ends_at: new Date(Date.now() - 3_600_000) });
     expect(await cobrar()).toBe('cobrado');
     expect((await pagosAutomaticos())[0]).toMatchObject({ plan: 'estudio', monto: 149000 });
 
@@ -291,5 +293,139 @@ describe('el cobro automático', () => {
   it('vencido hace más de la gracia ya no cobra solo', async () => {
     await ponerTenant({ pagado_hasta: await fecha('-6') });
     expect(await cobrar()).toBe('nada');
+  });
+});
+
+describe('sólo se cobra el plan que el cliente eligió', () => {
+  const enPrueba = (dias: number) =>
+    ponerTenant({ subscription_status: 'trial', plan: 'estudio_pro', pagado_hasta: null, trial_ends_at: new Date(Date.now() + dias * 86_400_000) });
+  const estado = async () => (await request(app).get('/api/suscripcion/pago-automatico').set(auth())).body;
+  const elegir = (cuerpo: Record<string, unknown>, t = admin) =>
+    request(app).post('/api/suscripcion/pago-automatico/plan').set(auth(t)).send(cuerpo);
+  /** Como quedan las tarjetas guardadas antes de que existiera la elección. */
+  const sinElegir = () => db.queryAdmin('UPDATE tarjetas_suscripcion SET plan_elegido = NULL WHERE tenant_id = $1', [TENANT]);
+
+  it('sin plan no se guarda la tarjeta, ni con uno que no se ofrece', async () => {
+    await enPrueba(5);
+    const { plan: _, ...sinPlan } = TARJETA;
+    expect((await inscribir(sinPlan)).status).toBe(400);
+    expect((await inscribir({ ...TARJETA, plan: 'free' })).status).toBe(409);
+    expect(await tarjeta()).toBeUndefined();
+  });
+
+  it('en la prueba ofrece los dos planes y anuncia el cobro del elegido, no el de la prueba', async () => {
+    await enPrueba(5);
+    expect((await estado()).planes).toEqual([
+      { id: 'estudio', nombre: 'Estudio', monto: 149000 },
+      { id: 'estudio_pro', nombre: 'Estudio Pro', monto: 249000 },
+    ]);
+    const r = await inscribir();
+    expect(r.body).toMatchObject({ planElegido: 'estudio', proximoCobro: { plan: 'estudio', monto: 149000 } });
+    // Y se puede cambiar de idea sin volver a escribir la tarjeta.
+    expect((await elegir({ plan: 'estudio_pro', autorizo: true })).body.proximoCobro).toMatchObject({ plan: 'estudio_pro', monto: 249000 });
+  });
+
+  it('la tarjeta guardada sin elegir plan no se cobra al terminar la prueba, y el panel lo dice', async () => {
+    await enPrueba(5);
+    await inscribir();
+    await sinElegir();
+    await enPrueba(-0.04);
+    expect(await cobrar()).toBe('nada');
+    expect(await conBypassRlsFueraDePeticion(() => cobrarRenovaciones())).toBe(0);
+    expect(await pagosAutomaticos()).toHaveLength(0);
+    expect(await estado()).toMatchObject({ activo: true, planElegido: null, proximoCobro: null, intentos: 0 });
+
+    // Con la prueba ya vencida (sólo lectura) puede elegir, y ahí sí se cobra ése.
+    expect((await elegir({ plan: 'estudio' })).status).toBe(400);
+    expect((await elegir({ plan: 'estudio', autorizo: true }, operario)).status).toBe(403);
+    expect((await elegir({ plan: 'estudio', autorizo: true })).status).toBe(200);
+    expect(await cobrar()).toBe('cobrado');
+    const [pago] = await pagosAutomaticos();
+    expect(pago).toMatchObject({ plan: 'estudio', monto: 149000 });
+    expect((await confirmar(pago.referencia, pago.monto)).body.estado).toBe('aceptado');
+    const { rows } = await db.queryAdmin('SELECT plan, subscription_status FROM tenants WHERE id = $1', [TENANT]);
+    expect(rows[0]).toMatchObject({ plan: 'estudio', subscription_status: 'active' });
+  });
+
+  it('un cobro automático de antes no cuenta como elección: el mes siguiente no se cobra', async () => {
+    await inscribir();
+    await sinElegir();
+    await ponerTenant({ plan: 'estudio_pro', pagado_hasta: await fecha('0') });
+    await db.queryAdmin(
+      `INSERT INTO pagos_suscripcion (tenant_id, referencia, plan, tipo, monto, prueba, automatico)
+       VALUES ($1, 'QLVIEJO123', 'estudio_pro', 'mensualidad', 249000, true, true)`,
+      [TENANT],
+    );
+    expect((await confirmar('QLVIEJO123', 249000)).body.estado).toBe('aceptado');
+    expect(await tarjeta()).toMatchObject({ plan_elegido: null });
+    await ponerTenant({ pagado_hasta: await fecha('0') });
+    expect(await cobrar()).toBe('nada');
+  });
+
+  it('pagar un plan a mano, programar un cambio y cancelarlo también es elegir', async () => {
+    await inscribir();
+    await sinElegir();
+    await ponerTenant({ pagado_hasta: null, plan: 'estudio_pro' });
+    const pago = await request(app).post('/api/suscripcion/checkout').set(auth()).send({ plan: 'estudio_pro' });
+    expect(pago.status).toBe(201);
+    await confirmar(pago.body.referencia, pago.body.monto);
+    expect((await estado()).proximoCobro).toMatchObject({ plan: 'estudio_pro', monto: 249000 });
+
+    expect((await request(app).post('/api/suscripcion/programar').set(auth()).send({ plan: 'estudio' })).status).toBe(200);
+    expect((await estado()).proximoCobro).toMatchObject({ plan: 'estudio', monto: 149000 });
+    expect((await request(app).delete('/api/suscripcion/programado').set(auth())).status).toBe(204);
+    expect((await estado()).proximoCobro).toMatchObject({ plan: 'estudio_pro', monto: 249000 });
+  });
+
+  it('con mensualidad sólo se escoge el plan que se renueva; si el plan cambia por fuera, no se cobra', async () => {
+    expect((await inscribir({ ...TARJETA, plan: 'estudio_pro' })).status).toBe(409);
+    expect((await inscribir()).status).toBe(201);
+    await ponerTenant({ plan: 'estudio_pro', pagado_hasta: await fecha('0') });
+    expect(await estado()).toMatchObject({ planElegido: null, proximoCobro: null });
+    expect(await cobrar()).toBe('nada');
+  });
+
+  it('no deja escoger un plan en el que el lavadero no cabe', async () => {
+    await enPrueba(5);
+    const { rows } = await db.queryAdmin<{ bays_count: number }>('SELECT bays_count FROM tenants WHERE id = $1', [TENANT]);
+    await ponerTenant({ bays_count: 9 });
+    const r = await inscribir();
+    await ponerTenant({ bays_count: rows[0].bays_count });
+    expect(r.status).toBe(409);
+    expect(r.body.error).toMatch(/9 bahías \(permite 4\)/);
+    expect(await tarjeta()).toBeUndefined();
+  });
+
+  it('la migración anota el plan de quien lo eligió y deja vacío el de quien no', async () => {
+    await inscribir();
+    const migrar = async () => {
+      const c = await db.pool.connect();
+      try {
+        await c.query('BEGIN');
+        await c.query('ALTER TABLE tarjetas_suscripcion DROP COLUMN plan_elegido');
+        await c.query(MIGRACION_PLAN_ELEGIDO);
+        await c.query(MIGRACION_PLAN_ELEGIDO);
+        await c.query(`SELECT set_config('app.bypass_rls', 'on', true)`);
+        return (await c.query('SELECT plan_elegido FROM tarjetas_suscripcion WHERE tenant_id = $1', [TENANT])).rows[0].plan_elegido;
+      } finally {
+        await c.query('ROLLBACK');
+        c.release();
+      }
+    };
+    const pagar = (automatico: boolean) =>
+      db.queryAdmin(
+        `INSERT INTO pagos_suscripcion (tenant_id, referencia, plan, tipo, monto, estado, prueba, automatico)
+         VALUES ($1, $2, 'estudio', 'mensualidad', 149000, 'aceptado', true, $3)`,
+        [TENANT, automatico ? 'QLAUTO12345' : 'QLMANO12345', automatico],
+      );
+    // Cambiar tablas es del rol dueño: con carwash_app esta prueba no aplica.
+    const { rows } = await db.queryAdmin<{ puede: boolean }>(
+      `SELECT pg_has_role(current_user, tableowner, 'USAGE') AS puede FROM pg_tables WHERE tablename = 'tarjetas_suscripcion'`,
+    );
+    if (!rows[0].puede) return;
+    await pagar(true);
+    expect(await migrar()).toBeNull();
+    await pagar(false);
+    expect(await migrar()).toBe('estudio');
   });
 });

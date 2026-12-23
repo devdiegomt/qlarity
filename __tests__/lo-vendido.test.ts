@@ -147,6 +147,52 @@ describe('límites del plan Estudio', () => {
     }
   });
 
+  it('pasar a operario a un administrador cuenta para el límite de operarios', async () => {
+    await db.queryAdmin(`DELETE FROM users WHERE tenant_id = $1 AND role = 'operator'`, [tenantId]);
+    const crear = async (n: string, role: string) => {
+      const r = await request(app).post('/api/users').set(auth()).send({
+        email: `rol-${n}-${Date.now()}@ejemplo.co`, password: 'Segura123', firstName: n, role,
+      });
+      expect(r.status).toBe(201);
+      return r.body.id as string;
+    };
+    const rol = (id: string, role: string) => request(app).patch(`/api/users/${id}`).set(auth()).send({ role });
+    const a = await crear('A', 'admin');
+    const b = await crear('B', 'admin');
+    for (const n of ['1', '2', '3']) await crear(n, 'operator');
+
+    expect((await rol(a, 'operator')).status).toBe(200); // el cuarto cabe
+    const quinto = await rol(b, 'operator');
+    expect(quinto.status).toBe(403);
+    expect(quinto.body.error).toMatch(/máximo 4 operadores/);
+    // Lo que no suma un operario sigue pasando: editar a uno que ya lo es, o volverlo administrador.
+    expect((await request(app).patch(`/api/users/${a}`).set(auth()).send({ role: 'operator', firstName: 'Ana' })).status).toBe(200);
+    expect((await rol(a, 'admin')).status).toBe(200);
+    expect((await rol(b, 'operator')).status).toBe(200);
+  });
+
+  it('los servicios iniciales del registro cuentan para el límite: o caben todos o no se crea ninguno', async () => {
+    await db.queryAdmin(`DELETE FROM services WHERE tenant_id = $1`, [tenantId]);
+    const mandar = (n: number) =>
+      request(app).post('/api/onboarding/services').set(auth())
+        .send({ services: Array.from({ length: n }, (_, i) => ({ name: `Inicial ${i}`, priceSedan: 1_000_000 })) });
+    const cuantos = async () =>
+      (await db.queryAdmin<{ n: number }>(`SELECT COUNT(*)::int AS n FROM services WHERE tenant_id = $1 AND is_active`, [tenantId])).rows[0].n;
+
+    const todos = await mandar(35);
+    expect(todos.status).toBe(403);
+    expect(todos.body.error).toMatch(/máximo 30 servicios/);
+    expect(await cuantos()).toBe(0);
+    expect((await mandar(28)).status).toBe(201);
+    // Los tres predeterminados tampoco se lo saltan.
+    expect((await mandar(0)).status).toBe(403);
+    expect((await mandar(2)).status).toBe(201);
+    expect((await mandar(1)).status).toBe(403);
+    expect(await cuantos()).toBe(30);
+    // Las pruebas que siguen necesitan cupo, y un servicio.
+    await db.queryAdmin(`DELETE FROM services WHERE tenant_id = $1 AND name NOT IN ('Inicial 0')`, [tenantId]);
+  });
+
   it('no deja pagar un plan más chico de lo que se usa: avisa qué ajustar', async () => {
     Object.assign(process.env, { P_CUST_ID_CLIENT: 'c', P_KEY: 'k', PUBLIC_KEY: 'p', PRIVATE_KEY: 'v', EPAYCO_APIFY_URL: 'simulado' });
     await ajustar(`plan = 'estudio_pro', bays_count = 6`);

@@ -85,10 +85,10 @@ function explicar(codigo: number): string {
   return `El login de prueba devolvió HTTP ${codigo}, que no se esperaba.`;
 }
 
-export async function entrar(page: Page): Promise<void> {
+export async function entrar(page: Page, email = EMAIL, password = PASSWORD): Promise<void> {
   await page.goto('/');
-  await page.fill('#email', EMAIL);
-  await page.fill('#password', PASSWORD);
+  await page.fill('#email', email);
+  await page.fill('#password', password);
   await page.click('button[type="submit"]');
   // La señal de que entró: el login desaparece.
   await expect(page.locator('#password')).toHaveCount(0, { timeout: 15_000 });

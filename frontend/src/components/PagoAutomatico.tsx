@@ -1,6 +1,8 @@
 /**
  * «Pago automático» en Configuración → Plan: guardar la tarjeta para que la
- * mensualidad se cobre sola, ver el próximo cobro y quitarla.
+ * mensualidad se cobre sola, elegir qué plan se cobra, ver el próximo cobro y
+ * quitarla. Sin plan elegido no se cobra nada: durante la prueba no viene
+ * ninguno marcado, y a quien guardó la tarjeta sin elegir se le pide.
  *
  * Los campos de la tarjeta no tienen `name` ni pasan por el estado de React:
  * los lee la copia revisada de epayco.min.js (lib/tarjeta.ts) por su atributo
@@ -16,11 +18,21 @@ import { tokenizarTarjeta } from '../lib/tarjeta';
 import { useAuth } from '../hooks/useAuth';
 import { ConfirmDialog, useToast } from './ui';
 
+interface PlanElegible {
+  id: string;
+  nombre: string;
+  /** En pesos, con el descuento del lavadero. */
+  monto: number;
+}
+
 interface Estado {
   disponible: boolean;
   llavePublica: string | null;
   prueba: boolean;
   activo: boolean;
+  planes: PlanElegible[];
+  fechaCobro: string | null;
+  planElegido?: string | null;
   franquicia?: string | null;
   ultimos4?: string | null;
   titular?: string;
@@ -38,11 +50,13 @@ const nombreFranquicia = (f?: string | null) => (f ? (FRANQUICIA[f.toLowerCase()
 const diasHasta = (fecha: string) =>
   Math.round((Date.parse(fecha + 'T12:00:00') - Date.parse(new Date().toLocaleDateString('en-CA') + 'T12:00:00')) / 86_400_000);
 
-export default function PagoAutomatico({ montoMensual }: { montoMensual: number | null }) {
+export default function PagoAutomatico() {
   const { user } = useAuth();
   const toast = useToast();
   const [estado, setEstado] = useState<Estado | null>(null);
   const [abierto, setAbierto] = useState(false);
+  const [eligiendo, setEligiendo] = useState(false);
+  const [planMarcado, setPlanMarcado] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [quitar, setQuitar] = useState(false);
   const [datos, setDatos] = useState({
@@ -63,11 +77,18 @@ export default function PagoAutomatico({ montoMensual }: { montoMensual: number 
 
   if (!estado || !estado.disponible || !estado.llavePublica) return null;
   const cambiar = (k: keyof typeof datos) => (e: { target: { value: string } }) => setDatos((d) => ({ ...d, [k]: e.target.value }));
-  const monto = estado.proximoCobro?.monto ?? montoMensual;
+  // Con mensualidad sólo hay uno (el que se renueva) y no hay nada que marcar.
+  const elegido =
+    estado.planes.find((p) => p.id === (planMarcado ?? estado.planElegido)) ?? (estado.planes.length === 1 ? estado.planes[0] : null);
+  const faltaPlan = estado.activo && !estado.planElegido;
 
   const guardar = async (e: { preventDefault(): void }) => {
     e.preventDefault();
     if (!form.current || !estado.llavePublica) return;
+    if (!elegido) {
+      toast.error('Elige el plan que se va a cobrar.');
+      return;
+    }
     if (!datos.autorizo) {
       toast.error('Falta tu autorización para el cobro automático.');
       return;
@@ -79,6 +100,7 @@ export default function PagoAutomatico({ montoMensual }: { montoMensual: number 
         method: 'POST',
         body: {
           token,
+          plan: elegido.id,
           docType: datos.docType,
           docNumber: datos.docNumber.trim(),
           nombre: datos.nombre.trim(),
@@ -91,13 +113,46 @@ export default function PagoAutomatico({ montoMensual }: { montoMensual: number 
       form.current.reset();
       setDatos((d) => ({ ...d, autorizo: false }));
       setEstado(nuevo);
+      setPlanMarcado(null);
       setAbierto(false);
-      toast.success('Listo: la mensualidad se cobrará sola a esta tarjeta.');
+      toast.success(`Listo: la mensualidad de ${elegido.nombre} se cobrará sola a esta tarjeta.`);
     } catch (err) {
       toast.error((err as Error).message);
     } finally {
       setGuardando(false);
     }
+  };
+
+  const guardarPlan = async (e: { preventDefault(): void }) => {
+    e.preventDefault();
+    if (!elegido) {
+      toast.error('Elige el plan que se va a cobrar.');
+      return;
+    }
+    if (!datos.autorizo) {
+      toast.error('Falta tu autorización para el cobro automático.');
+      return;
+    }
+    setGuardando(true);
+    try {
+      setEstado(await api<Estado>('/suscripcion/pago-automatico/plan', { method: 'POST', body: { plan: elegido.id, autorizo: true } }));
+      setDatos((d) => ({ ...d, autorizo: false }));
+      setPlanMarcado(null);
+      setEligiendo(false);
+      toast.success(`Listo: se cobrará ${elegido.nombre} a esta tarjeta.`);
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  // Abrir un formulario cierra el otro y desmarca lo que se había marcado.
+  const mostrar = (cual: 'tarjeta' | 'plan' | null) => {
+    setAbierto(cual === 'tarjeta');
+    setEligiendo(cual === 'plan');
+    setPlanMarcado(null);
+    setDatos((d) => ({ ...d, autorizo: false }));
   };
 
   const confirmarQuitar = () => {
@@ -113,6 +168,26 @@ export default function PagoAutomatico({ montoMensual }: { montoMensual: number 
   const proximo = estado.proximoCobro;
   const pronto = proximo && diasHasta(proximo.fecha) <= (estado.diasDeAviso ?? 3);
 
+  const eleccionYAutorizacion = (
+    <>
+      <EleccionDePlan planes={estado.planes} elegido={elegido?.id ?? null} onElegir={setPlanMarcado} />
+      <label className="flex items-start gap-2 text-sm text-gray-700">
+        <input
+          type="checkbox"
+          className="mt-1"
+          checked={datos.autorizo}
+          onChange={(e) => setDatos((d) => ({ ...d, autorizo: e.target.checked }))}
+        />
+        <span>
+          Autorizo a Qlarity a cobrar automáticamente la mensualidad de{' '}
+          {elegido ? `${elegido.nombre} (hoy ${formatCOP(elegido.monto * 100)})` : 'el plan que elija'} a esta tarjeta cada mes
+          {estado.fechaCobro ? `, desde el ${fechaCorta(estado.fechaCobro)}` : ', el último día pagado'}. Puedo quitar la tarjeta en
+          cualquier momento desde aquí.
+        </span>
+      </label>
+    </>
+  );
+
   return (
     <section className="bg-white rounded-xl border border-gray-100 p-6 space-y-4">
       <div className="flex items-start gap-3">
@@ -120,7 +195,8 @@ export default function PagoAutomatico({ montoMensual }: { montoMensual: number 
         <div className="flex-1">
           <h3 className="text-base font-semibold text-gray-900">Pago automático</h3>
           <p className="text-sm text-gray-500 mt-0.5">
-            La mensualidad se cobra sola a tu tarjeta el último día pagado. Puedes quitarla cuando quieras.
+            La mensualidad del plan que elijas se cobra sola a tu tarjeta el último día pagado, o al terminar la prueba.
+            Puedes quitarla cuando quieras.
           </p>
         </div>
       </div>
@@ -144,19 +220,41 @@ export default function PagoAutomatico({ montoMensual }: { montoMensual: number 
               El último cobro no pasó ({estado.ultimoError}). Lo intentamos de nuevo en unos días.
             </Aviso>
           ) : null}
+          {faltaPlan && (
+            <Aviso tono="rojo">
+              {estado.planes.length > 0
+                ? 'No has elegido qué plan cobrar: no se cobrará nada a esta tarjeta hasta que lo elijas.'
+                : 'Tu plan ya no se ofrece: no se cobrará nada a esta tarjeta. Elige otro en «Planes».'}
+            </Aviso>
+          )}
           {proximo && !estado.detenido && (
             <Aviso tono={pronto ? 'marca' : 'gris'}>
               Próximo cobro: <strong>{fechaCorta(proximo.fecha)}</strong> · {formatCOP(proximo.monto * 100)} ({proximo.planNombre}).
             </Aviso>
           )}
           <div className="flex flex-wrap gap-3">
-            <button
-              type="button"
-              onClick={() => setAbierto((a) => !a)}
-              className="px-4 py-2 border border-gray-200 rounded-lg text-sm font-semibold text-gray-900 hover:border-gray-300"
-            >
-              Cambiar tarjeta
-            </button>
+            {estado.planes.length > 0 && (faltaPlan || estado.planes.length > 1) && (
+              <button
+                type="button"
+                onClick={() => mostrar(eligiendo ? null : 'plan')}
+                className={
+                  faltaPlan
+                    ? 'px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-lg text-sm font-semibold'
+                    : 'px-4 py-2 border border-gray-200 rounded-lg text-sm font-semibold text-gray-900 hover:border-gray-300'
+                }
+              >
+                {faltaPlan ? 'Elegir plan' : 'Cambiar el plan que se cobra'}
+              </button>
+            )}
+            {estado.planes.length > 0 && (
+              <button
+                type="button"
+                onClick={() => mostrar(abierto ? null : 'tarjeta')}
+                className="px-4 py-2 border border-gray-200 rounded-lg text-sm font-semibold text-gray-900 hover:border-gray-300"
+              >
+                Cambiar tarjeta
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setQuitar(true)}
@@ -167,15 +265,36 @@ export default function PagoAutomatico({ montoMensual }: { montoMensual: number 
           </div>
         </div>
       ) : (
-        !abierto && (
+        !abierto &&
+        (estado.planes.length === 0 ? (
+          <p className="text-sm text-gray-500">Tu plan ya no se ofrece. Para activarlo, elige otro en «Planes».</p>
+        ) : (
           <button
             type="button"
-            onClick={() => setAbierto(true)}
+            onClick={() => mostrar('tarjeta')}
             className="px-4 py-2.5 bg-brand-600 hover:bg-brand-700 text-white rounded-lg text-sm font-semibold"
           >
             Activar pago automático
           </button>
-        )
+        ))
+      )}
+
+      {eligiendo && (
+        <form onSubmit={guardarPlan} className="space-y-4 border-t border-gray-100 pt-4">
+          {eleccionYAutorizacion}
+          <div className="flex gap-3">
+            <button
+              type="submit"
+              disabled={guardando}
+              className="px-4 py-2.5 bg-brand-600 hover:bg-brand-700 text-white rounded-lg text-sm font-semibold disabled:opacity-60"
+            >
+              {guardando ? 'Guardando…' : 'Guardar plan'}
+            </button>
+            <button type="button" onClick={() => mostrar(null)} className="px-4 py-2.5 text-sm text-gray-600">
+              Cancelar
+            </button>
+          </div>
+        </form>
       )}
 
       {abierto && (
@@ -225,19 +344,7 @@ export default function PagoAutomatico({ montoMensual }: { montoMensual: number 
             </Etiqueta>
           </div>
 
-          <label className="flex items-start gap-2 text-sm text-gray-700">
-            <input
-              type="checkbox"
-              className="mt-1"
-              checked={datos.autorizo}
-              onChange={(e) => setDatos((d) => ({ ...d, autorizo: e.target.checked }))}
-            />
-            <span>
-              Autorizo a Qlarity a cobrar automáticamente la mensualidad de mi plan
-              {monto ? ` (hoy ${formatCOP(monto * 100)})` : ''} a esta tarjeta cada mes, el último día pagado. Puedo quitar
-              la tarjeta en cualquier momento desde aquí.
-            </span>
-          </label>
+          {eleccionYAutorizacion}
           <p className="text-xs text-gray-500">
             La tarjeta la guarda ePayco, cifrada. Qlarity no ve ni guarda el número ni el CVV.
             {estado.prueba && <strong className="block mt-1 text-brand-800">Modo de prueba: los cobros no son reales.</strong>}
@@ -250,7 +357,7 @@ export default function PagoAutomatico({ montoMensual }: { montoMensual: number 
             >
               {guardando ? 'Guardando…' : 'Guardar tarjeta'}
             </button>
-            <button type="button" onClick={() => setAbierto(false)} className="px-4 py-2.5 text-sm text-gray-600">
+            <button type="button" onClick={() => mostrar(null)} className="px-4 py-2.5 text-sm text-gray-600">
               Cancelar
             </button>
           </div>
@@ -268,6 +375,39 @@ export default function PagoAutomatico({ montoMensual }: { montoMensual: number 
         />
       )}
     </section>
+  );
+}
+
+/** Qué plan se cobra. Con uno solo (el que se renueva) se dice cuál es; con varios, hay que marcarlo. */
+function EleccionDePlan({ planes, elegido, onElegir }: { planes: PlanElegible[]; elegido: string | null; onElegir(id: string): void }) {
+  const precio = (p: PlanElegible) => `${formatCOP(p.monto * 100)} al mes`;
+  if (planes.length === 1) {
+    return (
+      <p className="text-sm text-gray-700">
+        Plan que se cobra: <strong>{planes[0].nombre}</strong>, {precio(planes[0])}. Para cambiarlo, usa «Planes».
+      </p>
+    );
+  }
+  return (
+    <fieldset>
+      <legend className="text-sm text-gray-600 mb-1">¿Qué plan se cobra?</legend>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {planes.map((p) => (
+          <label
+            key={p.id}
+            className={`flex items-start gap-2 border rounded-lg px-3 py-2.5 text-sm cursor-pointer ${
+              p.id === elegido ? 'border-brand-600 bg-brand-50' : 'border-gray-200'
+            }`}
+          >
+            <input type="radio" name="plan-automatico" className="mt-1" checked={p.id === elegido} onChange={() => onElegir(p.id)} />
+            <span>
+              <strong className="block text-gray-900">{p.nombre}</strong>
+              <span className="text-gray-600">{precio(p)}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }
 
