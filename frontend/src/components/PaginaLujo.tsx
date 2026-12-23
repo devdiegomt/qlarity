@@ -19,6 +19,7 @@ import '@fontsource/cormorant-garamond/latin-400-italic.css';
 import '@fontsource/bebas-neue/latin-400.css';
 import '@fontsource-variable/outfit/wght.css';
 import './paginaLujo.css';
+import VisorFotos from './VisorFotos';
 import { ChevronDown, Clock, MapPin, MessageCircle, Phone, Star } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { Link } from 'react-router-dom';
@@ -105,6 +106,7 @@ export default function PaginaLujo({ datos: d, vistaPrevia }: Props) {
   const portada = useRef<HTMLElement>(null);
   // `lujo-js`: con JavaScript corriendo, lo de abajo empieza escondido para aparecer.
   const [conJs, setConJs] = useState(false);
+  const [abierta, setAbierta] = useState<number | null>(null);
   const [solido, setSolido] = useState(false);
   useEffect(() => setConJs(true), []);
   useRevelar(raiz, d);
@@ -294,13 +296,26 @@ export default function PaginaLujo({ datos: d, vistaPrevia }: Props) {
             <ul className={`grid grid-cols-2 @3xl:grid-cols-3 gap-2 ${d.antesDespues.length ? 'mt-12' : ''}`}>
               {d.fotos.map((f, i) => (
                 <li key={f.ruta} data-revelar style={enCascada(i % 3)} className={`lujo-tarjeta ${i === 0 && d.fotos.length >= 3 ? 'col-span-2 row-span-2' : ''}`}>
-                  <a href={f.url ?? '#'} {...externo} className="block w-full h-full aspect-square overflow-hidden" style={{ backgroundColor: '#1a1a1a' }}>
+                  <button
+                    type="button"
+                    onClick={() => !vistaPrevia && setAbierta(i)}
+                    aria-label={`Ver en grande el trabajo ${i + 1}`}
+                    className="block w-full h-full aspect-square overflow-hidden cursor-zoom-in"
+                    style={{ backgroundColor: '#1a1a1a' }}
+                  >
                     <img src={f.url ?? ''} alt={`Trabajo ${i + 1} de ${d.nombre}`} loading="lazy" className="w-full h-full object-cover transition duration-700 hover:scale-105" />
-                  </a>
+                  </button>
                 </li>
               ))}
             </ul>
           )}
+          <VisorFotos
+            fotos={d.fotos.filter((f) => f.url).map((f, i) => ({ url: f.url!, alt: `Trabajo ${i + 1} de ${d.nombre}` }))}
+            indice={abierta}
+            onCambiar={setAbierta}
+            onCerrar={() => setAbierta(null)}
+            titulo={`Fotos de ${d.nombre}`}
+          />
         </Seccion>
       )}
 

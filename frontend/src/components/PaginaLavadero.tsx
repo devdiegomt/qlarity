@@ -11,7 +11,8 @@
  * entre modo claro y oscuro.
  */
 import { CalendarCheck, Clock, ExternalLink, MapPin, MessageCircle, Phone, Star } from 'lucide-react';
-import { lazy, Suspense, type ReactNode } from 'react';
+import { lazy, Suspense, useState, type ReactNode } from 'react';
+import VisorFotos from './VisorFotos';
 import { Link } from 'react-router-dom';
 import { formatCOP } from '../lib/format';
 
@@ -115,6 +116,7 @@ export interface Props {
 }
 
 function PaginaClasica({ datos: d, vistaPrevia }: Props) {
+  const [abierta, setAbierta] = useState<number | null>(null);
   const color = d.color ?? COLOR_POR_DEFECTO;
   const sobreColor = textoSobre(color);
   const lugar = [d.direccion, d.ciudad].filter(Boolean).join(', ');
@@ -224,12 +226,24 @@ function PaginaClasica({ datos: d, vistaPrevia }: Props) {
             <ul className="grid grid-cols-2 @md:grid-cols-3 gap-2">
               {d.fotos.map((f, i) => (
                 <li key={f.ruta}>
-                  <a href={f.url ?? '#'} {...externo} className="block aspect-square rounded-xl overflow-hidden bg-gray-100">
+                  <button
+                    type="button"
+                    onClick={() => !vistaPrevia && setAbierta(i)}
+                    aria-label={`Ver en grande el trabajo ${i + 1}`}
+                    className="block w-full aspect-square rounded-xl overflow-hidden bg-gray-100 cursor-zoom-in"
+                  >
                     <img src={f.url ?? ''} alt={`Trabajo ${i + 1} de ${d.nombre}`} loading="lazy" className="w-full h-full object-cover hover:scale-105 transition" />
-                  </a>
+                  </button>
                 </li>
               ))}
             </ul>
+            <VisorFotos
+              fotos={d.fotos.filter((f) => f.url).map((f, i) => ({ url: f.url!, alt: `Trabajo ${i + 1} de ${d.nombre}` }))}
+              indice={abierta}
+              onCambiar={setAbierta}
+              onCerrar={() => setAbierta(null)}
+              titulo={`Fotos de ${d.nombre}`}
+            />
           </Seccion>
         )}
 
