@@ -7,7 +7,12 @@ persona dice Qlarity.
 
 PWA para gestión operativa de lavaderos de autos en Colombia. Diseñado mobile-first para que los operadores la usen desde un celular sin instalación.
 
-**Stack**: React 18 · Vite 5 · React Router 6 · Tailwind 3 · vite-plugin-pwa
+**Stack**: React 19 · Vite 8 · React Router 6 · Tailwind 4 · vite-plugin-pwa 2 · TypeScript · Playwright
+
+Además del panel, sirve las páginas públicas: la **página de cada lavadero**
+(`/<slug>`, estilos Clásico y Lujo), sus **reservas** (`/reservar/<slug>`), la
+encuesta (`/calificar/<token>`) y la calculadora. `middleware.ts` (Vercel) arma
+la vista previa al compartir la página de un lavadero en WhatsApp o Instagram.
 
 ---
 
@@ -15,7 +20,7 @@ PWA para gestión operativa de lavaderos de autos en Colombia. Diseñado mobile-
 
 ### Requisitos
 
-- Node.js 20+
+- Node.js 22.12+
 - Backend corriendo: está en la raíz de este mismo repositorio (ver el [README](../README.md))
 
 ### Instalación
@@ -61,47 +66,53 @@ Credenciales demo (necesitas que el backend esté seedeado):
 ## Estructura
 
 ```
-e2e/                        # Pruebas en navegador (Playwright)
+middleware.ts               # Vercel: vista previa (og:) al compartir /<slug>
+vercel.json                 # Reenvío de /api a Render, cabeceras y CSP
+
+e2e/                        # Pruebas en navegador (Playwright), una por función:
 ├── ayudas.ts               # Entrar al panel; comprobar que hay backend
-├── sesion.spec.ts          # La cookie httpOnly, vista por un navegador
-├── mi-cuenta.spec.ts       # Cambiar la contraseña propia, y que cierre sesiones
-├── movil.spec.ts           # RNF-COM-3: que el panel quepa y se pueda tocar
-└── tema.spec.ts            # Que el panel siga el modo claro u oscuro del teléfono
+├── fixtures/               # Imágenes y video de prueba
+├── sesion · mi-cuenta · dos-pasos · restablecer   # cuentas y seguridad
+├── plan · cambio-plan · pagos · pago-automatico   # la mensualidad
+├── reservas · reservas-confianza · adicionales · fechas · fotos · avisar-listo
+├── fidelizacion · tiquetera · resenas · primeros-pasos · calculadora · privacidad
+├── pagina-lavadero · pagina-lujo · compartir     # la página del lavadero
+└── movil · tema · contraste · csp                # que se vea y se pueda usar
 
 src/
-├── App.jsx                 # Router principal
-├── main.jsx                # Bootstrap (incluye initSentry)
-├── components/
-│   ├── ProtectedRoute.jsx  # Guard para tenant (admin/operator)
-│   ├── SuperAdminRoute.jsx # Guard para /admin
-│   ├── ui.jsx              # Componentes compartidos (Toast, Badge, etc)
-│   ├── PlateSearch.jsx
-│   └── InstallPrompt.jsx   # CTA para instalar PWA
-├── hooks/
-│   └── useAuth.jsx         # Auth context (login, signup, logout)
-├── layouts/
-│   ├── AppLayout.jsx       # Layout del tenant (sidebar + bottom nav)
-│   └── SuperAdminLayout.jsx
+├── App.tsx                 # Rutas (las fijas ganan; /:slug es la página del lavadero)
+├── main.tsx                # Arranque (incluye initSentry)
+├── index.css               # Tailwind 4 + colores del tema (variables)
+├── hooks/useAuth.tsx       # Sesión: login (con segundo paso), signup, logout
+├── layouts/                # AppLayout (lavadero) y SuperAdminLayout
 ├── lib/
-│   ├── api.js              # Wrapper de fetch; access token en memoria, refresh en cookie
-│   ├── estados.tsx         # Estados de un turno, la placa, y cómo se dibujan
-│   ├── metodos-pago.ts     # Métodos de pago con su ícono
-│   ├── format.js           # formatCOP, formatDateTime
-│   └── sentry.jsx          # Init opcional de Sentry
+│   ├── api.ts              # fetch; access token en memoria, refresh en cookie
+│   ├── epayco.ts · tarjeta.ts · suscripcion.ts   # pagos y plan
+│   ├── whatsapp.ts         # enlaces wa.me con el mensaje listo
+│   ├── imagenes.ts         # achicar y re-codificar fotos (sin metadatos)
+│   ├── estados.tsx · fechas.ts · format.ts · metodos-pago.ts · calculadora.ts
+│   └── sentry.tsx
+├── components/
+│   ├── PaginaLavadero.tsx  # La página pública, estilo Clásico (y elige el estilo)
+│   ├── PaginaLujo.tsx      # Estilo Lujo (+ paginaLujo.css: animaciones), carga aparte
+│   ├── EditorPagina.tsx    # Configuración › Mi página, con vista previa en vivo
+│   ├── VisorFotos.tsx      # Fotos en grande sobre la página
+│   ├── DosPasos.tsx        # Verificación en dos pasos en Mi cuenta
+│   ├── PagoAutomatico.tsx  # Tarjeta guardada y plan elegido
+│   ├── FotosRecepcion · FotoVehiculo · QuickTurnModal · PaymentModal
+│   ├── BotonAvisarListo · BotonEncuesta · ClientesSinVolver · ProximasReservas
+│   ├── SellosCliente · TiqueteraCliente · PaquetesTiquetera · PrimerosPasos
+│   ├── Captcha · CasillaAutorizacion · PaginaLegal · AvisoSuscripcion
+│   └── ui.tsx              # Toast, diálogos, tarjetas…
 └── pages/
-    ├── AccountPage.tsx         # Mi cuenta: cambiar la contraseña propia
-    ├── LoginPage.jsx
-    ├── SignupPage.jsx          # Wizard de onboarding
-    ├── DashboardPage.jsx       # Inicio
-    ├── BoardPage.jsx           # Kanban del día
-    ├── AppointmentsPage.jsx
-    ├── PaymentsPage.jsx
-    ├── BillingPage.jsx         # Facturas + pendientes
-    ├── HistoryPage.jsx
-    ├── ReportsPage.jsx
-    ├── CustomersPage.jsx
-    ├── SettingsPage.jsx        # 6 tabs incluyendo Facturación, WhatsApp, Plan
-    └── SuperAdminPage.jsx      # 3 tabs: Resumen, Lavaderos, Planes
+    ├── Login · Signup · Olvide · Restablecer · Account (Mi cuenta)
+    ├── Dashboard (Inicio) · Board (Tablero) · Appointments (Agenda)
+    ├── Customers · Payments · Billing · History · Reports
+    ├── Settings            # General · Mi página · Servicios · Equipo · Plan
+    ├── PagoResultado       # Vuelta de ePayco
+    ├── PaginaPublica (/<slug>) · Reservar · Calificar · Calculadora
+    ├── PoliticaPrivacidad · AvisoLavadero
+    └── SuperAdmin          # Resumen, Lavaderos, Planes
 ```
 
 ---
@@ -292,7 +303,7 @@ createRoot(document.getElementById('root')).render(
 );
 ```
 
-Y en `useAuth.jsx`, llamar `setUser(user)` después de login para asociar errores al usuario:
+Y en `useAuth.tsx`, llamar `setUser(user)` después de login para asociar errores al usuario:
 
 ```jsx
 import { setUser as setSentryUser } from '../lib/sentry';
