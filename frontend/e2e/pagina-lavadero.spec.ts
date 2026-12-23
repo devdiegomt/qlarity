@@ -56,6 +56,14 @@ test('el dueño personaliza su página con vista previa, y el cliente la ve y re
   await expect(cliente.getByText('Lavamos a mano desde 2015.')).toBeVisible();
   await expect(cliente.getByRole('heading', { name: 'Servicios y precios' })).toBeVisible();
   await expect(cliente.getByRole('img', { name: 'Trabajo 1 de Lavadero El Brillante' })).toBeVisible();
+
+  // La foto se abre en grande sobre la página, sin ir a la dirección del archivo.
+  await cliente.getByRole('button', { name: 'Ver en grande el trabajo 1' }).click();
+  const visor = cliente.getByRole('dialog', { name: 'Fotos de Lavadero El Brillante' });
+  await expect(visor.getByRole('img', { name: 'Trabajo 1 de Lavadero El Brillante' })).toBeVisible();
+  await expect(cliente).toHaveURL(/\/el-brillante$/);
+  await cliente.keyboard.press('Escape');
+  await expect(visor).toHaveCount(0);
   await expect(cliente.getByRole('link', { name: '@lavadero.elbrillante en Instagram' })).toHaveAttribute('href', 'https://www.instagram.com/lavadero.elbrillante/');
   await expect(cliente.getByText(/^(Abierto|Cerrado)/)).toBeVisible();
 

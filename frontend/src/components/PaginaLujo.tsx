@@ -18,8 +18,10 @@ import '@fontsource/cormorant-garamond/latin-600.css';
 import '@fontsource/cormorant-garamond/latin-400-italic.css';
 import '@fontsource/bebas-neue/latin-400.css';
 import '@fontsource-variable/outfit/wght.css';
+import './paginaLujo.css';
+import VisorFotos from './VisorFotos';
 import { ChevronDown, Clock, MapPin, MessageCircle, Phone, Star } from 'lucide-react';
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { Link } from 'react-router-dom';
 import { formatCOP } from '../lib/format';
 import { COLOR_POR_DEFECTO, diasAbiertos, duracion, hora12, soloDigitos, textoAhora, textoSobre, type Props } from './PaginaLavadero';
@@ -41,6 +43,43 @@ const SANS: CSSProperties = { fontFamily: "'Outfit Variable', 'Archivo Variable'
 
 const miles = (n: number) => new Intl.NumberFormat('es-CO').format(n);
 
+/** ¿El teléfono pidió «reducir movimiento»? Entonces nada se mueve solo. */
+const sinMovimiento = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+/** Retraso de una animación de entrada, como variable CSS. */
+const retraso = (ms: number) => ({ '--retraso': `${ms}ms` }) as CSSProperties;
+/** Posición en una lista que aparece en cascada (ver `[data-revelar]` en paginaLujo.css). */
+const enCascada = (i: number) => ({ '--i': i }) as CSSProperties;
+
+/**
+ * Marca como visibles los `[data-revelar]` cuando entran en pantalla, una sola
+ * vez: la hoja de estilos los hace subir y aparecer. `cambio` vuelve a buscar
+ * cuando cambian los datos (la vista previa del editor agrega secciones).
+ */
+function useRevelar(raiz: RefObject<HTMLElement | null>, cambio: unknown) {
+  useEffect(() => {
+    const el = raiz.current;
+    if (!el) return;
+    const pendientes = el.querySelectorAll('[data-revelar]:not([data-visible])');
+    if (typeof IntersectionObserver === 'undefined' || sinMovimiento()) {
+      pendientes.forEach((n) => n.setAttribute('data-visible', ''));
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entradas) => {
+        for (const e of entradas) {
+          if (!e.isIntersecting) continue;
+          e.target.setAttribute('data-visible', '');
+          io.unobserve(e.target);
+        }
+      },
+      { rootMargin: '0px 0px -8% 0px', threshold: 0.12 },
+    );
+    pendientes.forEach((n) => io.observe(n));
+    return () => io.disconnect();
+  }, [raiz, cambio]);
+}
+
 export default function PaginaLujo({ datos: d, vistaPrevia }: Props) {
   const acento = d.color ?? DORADO;
   const sobreAcento = textoSobre(acento);
@@ -55,21 +94,60 @@ export default function PaginaLujo({ datos: d, vistaPrevia }: Props) {
   const anios = d.fundado ? new Date().getFullYear() - d.fundado : 0;
 
   const cifras = [
-    d.cifras.atendidos ? { valor: `+${miles(d.cifras.atendidos)}`, texto: 'Vehículos atendidos' } : null,
-    anios >= 1 ? { valor: String(anios), texto: anios === 1 ? 'Año de experiencia' : 'Años de experiencia' } : null,
-    lavados.length ? { valor: String(lavados.length), texto: lavados.length === 1 ? 'Servicio' : 'Servicios' } : null,
-    d.calificacion ? { valor: d.calificacion.promedio.toFixed(1).replace('.', ','), texto: 'Calificación de clientes' } : null,
-  ].filter((c): c is { valor: string; texto: string } => c !== null);
+    d.cifras.atendidos ? { n: d.cifras.atendidos, prefijo: '+', decimales: 0, texto: 'Vehículos atendidos' } : null,
+    anios >= 1 ? { n: anios, prefijo: '', decimales: 0, texto: anios === 1 ? 'Año de experiencia' : 'Años de experiencia' } : null,
+    lavados.length ? { n: lavados.length, prefijo: '', decimales: 0, texto: lavados.length === 1 ? 'Servicio' : 'Servicios' } : null,
+    d.calificacion ? { n: d.calificacion.promedio, prefijo: '', decimales: 1, texto: 'Calificación de clientes' } : null,
+  ].filter((c): c is { n: number; prefijo: string; decimales: number; texto: string } => c !== null);
+
+  const raiz = useRef<HTMLDivElement>(null);
+  const centinela = useRef<HTMLDivElement>(null);
+  const fondo = useRef<HTMLDivElement>(null);
+  const portada = useRef<HTMLElement>(null);
+  // `lujo-js`: con JavaScript corriendo, lo de abajo empieza escondido para aparecer.
+  const [conJs, setConJs] = useState(false);
+  const [abierta, setAbierta] = useState<number | null>(null);
+  const [solido, setSolido] = useState(false);
+  useEffect(() => setConJs(true), []);
+  useRevelar(raiz, d);
+
+  // La barra se vuelve sólida cuando la parte de arriba de la página sale de la vista.
+  useEffect(() => {
+    const el = centinela.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(([e]) => setSolido(!e.isIntersecting));
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  // Parallax: el fondo de la portada baja más despacio que la página. Sólo en
+  // la página de verdad (la vista previa se desplaza dentro de un recuadro).
+  useEffect(() => {
+    if (vistaPrevia || sinMovimiento()) return;
+    let pedido = 0;
+    const mover = () => {
+      pedido = 0;
+      const y = window.scrollY;
+      const alto = portada.current?.offsetHeight ?? 0;
+      if (fondo.current && y <= alto) fondo.current.style.transform = `translate3d(0, ${y * 0.35}px, 0)`;
+    };
+    const alDesplazar = () => { if (!pedido) pedido = requestAnimationFrame(mover); };
+    window.addEventListener('scroll', alDesplazar, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', alDesplazar);
+      if (pedido) cancelAnimationFrame(pedido);
+    };
+  }, [vistaPrevia]);
 
   const reservar = (texto: string, clase = '') =>
     !d.recibeReservas ? null : vistaPrevia ? (
-      <span className={`inline-flex items-center justify-center gap-3 px-8 py-4 text-xs font-semibold uppercase tracking-[0.25em] ${clase}`} style={{ backgroundColor: acento, color: sobreAcento, ...SANS }}>
+      <span className={`lujo-brillo inline-flex items-center justify-center gap-3 px-8 py-4 text-xs font-semibold uppercase tracking-[0.25em] ${clase}`} style={{ backgroundColor: acento, color: sobreAcento, ...SANS }}>
         {texto} <span aria-hidden="true">→</span>
       </span>
     ) : (
       <Link
         to={`/reservar/${d.slug}`}
-        className={`inline-flex items-center justify-center gap-3 px-8 py-4 text-xs font-semibold uppercase tracking-[0.25em] transition hover:brightness-110 ${clase}`}
+        className={`lujo-brillo inline-flex items-center justify-center gap-3 px-8 py-4 text-xs font-semibold uppercase tracking-[0.25em] transition hover:brightness-110 ${clase}`}
         style={{ backgroundColor: acento, color: sobreAcento, ...SANS }}
       >
         {texto} <span aria-hidden="true">→</span>
@@ -77,56 +155,72 @@ export default function PaginaLujo({ datos: d, vistaPrevia }: Props) {
     );
 
   return (
-    <div className="@container relative" style={{ backgroundColor: FONDO, color: TEXTO, ...SANS }}>
+    <div
+      ref={raiz}
+      className={`lujo @container relative ${conJs ? 'lujo-js' : ''}`}
+      style={{ backgroundColor: FONDO, color: TEXTO, '--acento': acento, ...SANS } as CSSProperties}
+    >
+      {/* Cuando esto sale de la vista, la barra se vuelve sólida. */}
+      <div ref={centinela} aria-hidden="true" className="absolute top-0 left-0 w-px h-24 pointer-events-none" />
+
+      {/* ── Barra: fija arriba, transparente sobre la portada ───────────── */}
+      <nav
+        className="lujo-nav sticky top-0 z-30 h-20 @3xl:h-[88px] -mb-20 @3xl:-mb-[88px] flex items-center justify-between gap-4 px-5 @3xl:px-12"
+        data-solido={solido || undefined}
+      >
+        {d.logo
+          ? <img src={d.logo} alt={d.nombre} className="h-10 @3xl:h-12 w-auto max-w-40 object-contain" />
+          : <span className="text-lg tracking-[0.2em] uppercase" style={SERIF}>{d.nombre}</span>}
+        <div className="flex items-center gap-7 text-[0.7rem] uppercase tracking-[0.28em]" style={{ color: TEXTO }}>
+          <a href="#servicios" className="lujo-enlace hidden @3xl:inline" onClick={vistaPrevia ? (e) => e.preventDefault() : undefined}>Servicios</a>
+          {(d.antesDespues.length > 0 || d.fotos.length > 0) && (
+            <a href="#trabajo" className="lujo-enlace hidden @3xl:inline" onClick={vistaPrevia ? (e) => e.preventDefault() : undefined}>Trabajos</a>
+          )}
+          <a href="#ubicacion" className="lujo-enlace hidden @3xl:inline" onClick={vistaPrevia ? (e) => e.preventDefault() : undefined}>Ubicación</a>
+          {d.recibeReservas && (
+            vistaPrevia
+              ? <span className="px-4 py-2 border" style={{ borderColor: acento, color: acento }}>Reservar</span>
+              : <Link to={`/reservar/${d.slug}`} className="lujo-brillo px-4 py-2 border transition hover:brightness-125" style={{ borderColor: acento, color: acento }}>Reservar</Link>
+          )}
+        </div>
+      </nav>
+
       {/* ── Portada ─────────────────────────────────────────────────────── */}
-      <header className="relative min-h-[36rem] @3xl:min-h-[44rem] flex flex-col overflow-hidden">
-        {d.video ? (
-          <video
-            className="absolute inset-0 w-full h-full object-cover"
-            src={d.video}
-            poster={d.portada ?? undefined}
-            autoPlay
-            muted
-            loop
-            playsInline
-            preload="metadata"
-            aria-hidden="true"
-          />
-        ) : d.portada ? (
-          <div aria-hidden="true" className="absolute inset-0 bg-cover bg-center lujo-acercar" style={{ backgroundImage: `url("${d.portada}")` }} />
-        ) : (
-          <div aria-hidden="true" className="absolute inset-0" style={{ background: `radial-gradient(ellipse at 50% 30%, ${acento}33, transparent 60%), ${FONDO}` }} />
-        )}
+      <header ref={portada} className="relative min-h-[36rem] @3xl:min-h-[44rem] flex flex-col overflow-hidden pt-20 @3xl:pt-[88px]">
+        <div ref={fondo} aria-hidden="true" className="absolute inset-0 will-change-transform">
+          {d.video ? (
+            <video
+              className="absolute inset-0 w-full h-full object-cover"
+              src={d.video}
+              poster={d.portada ?? undefined}
+              autoPlay
+              muted
+              loop
+              playsInline
+              preload="metadata"
+              aria-hidden="true"
+            />
+          ) : d.portada ? (
+            <div className="absolute inset-0 bg-cover bg-center lujo-acercar" style={{ backgroundImage: `url("${d.portada}")` }} />
+          ) : (
+            <div className="absolute inset-0" style={{ background: `radial-gradient(ellipse at 50% 30%, ${acento}33, transparent 60%), ${FONDO}` }} />
+          )}
+        </div>
         <div aria-hidden="true" className="absolute inset-0" style={{ background: 'linear-gradient(to bottom, rgba(0,0,0,.55), rgba(0,0,0,.35) 40%, rgba(10,10,10,.95))' }} />
 
-        <nav className="relative z-10 flex items-center justify-between gap-4 px-5 @3xl:px-12 py-5">
-          {d.logo
-            ? <img src={d.logo} alt={d.nombre} className="h-10 @3xl:h-12 w-auto max-w-40 object-contain" />
-            : <span className="text-lg tracking-[0.2em] uppercase" style={SERIF}>{d.nombre}</span>}
-          <div className="flex items-center gap-7 text-[0.7rem] uppercase tracking-[0.28em]" style={{ color: TEXTO }}>
-            <a href="#servicios" className="hidden @3xl:inline hover:opacity-70" onClick={vistaPrevia ? (e) => e.preventDefault() : undefined}>Servicios</a>
-            {(d.antesDespues.length > 0 || d.fotos.length > 0) && (
-              <a href="#trabajo" className="hidden @3xl:inline hover:opacity-70" onClick={vistaPrevia ? (e) => e.preventDefault() : undefined}>Trabajos</a>
-            )}
-            <a href="#ubicacion" className="hidden @3xl:inline hover:opacity-70" onClick={vistaPrevia ? (e) => e.preventDefault() : undefined}>Ubicación</a>
-            {d.recibeReservas && (
-              vistaPrevia
-                ? <span className="px-4 py-2 border" style={{ borderColor: acento, color: acento }}>Reservar</span>
-                : <Link to={`/reservar/${d.slug}`} className="px-4 py-2 border transition hover:brightness-125" style={{ borderColor: acento, color: acento }}>Reservar</Link>
-            )}
-          </div>
-        </nav>
-
-        <div className="relative z-10 flex-1 flex flex-col items-center justify-center text-center px-6 pb-16">
-          <p className="text-[0.7rem] @3xl:text-xs uppercase tracking-[0.4em] mb-5" style={{ color: acento }}>{d.nombre}</p>
+        <div className="relative z-10 flex-1 flex flex-col items-center justify-center text-center px-6 pb-20">
+          <p className="lujo-entrada text-[0.7rem] @3xl:text-xs uppercase tracking-[0.4em] mb-5" style={{ color: acento, ...retraso(100) }}>{d.nombre}</p>
           <h1 className="uppercase leading-[0.95] text-5xl @md:text-6xl @3xl:text-8xl tracking-[0.04em] max-w-4xl" style={CONDENSADA}>
-            {d.eslogan ?? d.nombre}
+            <span className="lujo-titulo" style={retraso(250)}>{d.eslogan ?? d.nombre}</span>
           </h1>
-          <span aria-hidden="true" className="block w-14 h-px my-7" style={{ backgroundColor: acento }} />
-          <p className="text-[0.7rem] @3xl:text-xs uppercase tracking-[0.3em] max-w-xl" style={{ color: SUAVE }}>
+          <span aria-hidden="true" className="lujo-linea block w-14 h-px my-7" style={{ backgroundColor: acento, ...retraso(750) }} />
+          <p className="lujo-entrada text-[0.7rem] @3xl:text-xs uppercase tracking-[0.3em] max-w-xl" style={{ color: SUAVE, ...retraso(950) }}>
             {[d.ahora.abierto ? 'Abierto ahora' : null, lugar || null].filter(Boolean).join(' · ') || textoAhora(d.ahora)}
           </p>
-          <div className="mt-9">{reservar('Reservar turno')}</div>
+          <div className="lujo-entrada mt-9" style={retraso(1100)}>{reservar('Reservar turno')}</div>
+        </div>
+        <div aria-hidden="true" className="lujo-entrada absolute bottom-6 left-1/2 -translate-x-1/2 z-10" style={retraso(1700)}>
+          <div className="lujo-bajar" />
         </div>
       </header>
 
@@ -134,10 +228,12 @@ export default function PaginaLujo({ datos: d, vistaPrevia }: Props) {
       {cifras.length >= 2 && (
         <section aria-label="En cifras" className="border-y" style={{ borderColor: BORDE }}>
           <dl className={`grid grid-cols-2 ${({ 2: '@3xl:grid-cols-2', 3: '@3xl:grid-cols-3', 4: '@3xl:grid-cols-4' } as Record<number, string>)[cifras.length]} max-w-5xl mx-auto`}>
-            {cifras.map((c) => (
-              <div key={c.texto} className="text-center py-10 px-4">
+            {cifras.map((c, i) => (
+              <div key={c.texto} data-revelar style={enCascada(i)} className="text-center py-10 px-4">
                 <dt className="sr-only">{c.texto}</dt>
-                <dd className="text-5xl @3xl:text-6xl" style={{ ...CIFRAS, color: acento }}>{c.valor}</dd>
+                <dd className="text-5xl @3xl:text-6xl" style={{ ...CIFRAS, color: acento }}>
+                  <Cifra valor={c.n} prefijo={c.prefijo} decimales={c.decimales} />
+                </dd>
                 <dd aria-hidden="true" className="mt-2 text-[0.65rem] uppercase tracking-[0.3em]" style={{ color: SUAVE }}>{c.texto}</dd>
               </div>
             ))}
@@ -149,8 +245,8 @@ export default function PaginaLujo({ datos: d, vistaPrevia }: Props) {
       {lavados.length > 0 && (
         <Seccion id="servicios" titulo="Servicios" subtitulo="El cuidado que tu vehículo merece" acento={acento}>
           <ul className="grid grid-cols-1 @4xl:grid-cols-2 gap-5">
-            {lavados.map((s) => (
-              <li key={s.nombre} className="flex flex-col @md:flex-row border" style={{ borderColor: BORDE, backgroundColor: FONDO_2 }}>
+            {lavados.map((s, i) => (
+              <li key={s.nombre} data-revelar style={{ ...enCascada(i % 2), borderColor: BORDE, backgroundColor: FONDO_2 }} className="lujo-tarjeta flex flex-col @md:flex-row border">
                 <div className="@md:w-2/5 aspect-[4/3] @md:aspect-auto shrink-0 overflow-hidden" style={{ backgroundColor: '#1a1a1a' }}>
                   {s.foto
                     ? <img src={s.foto} alt={s.nombre} loading="lazy" className="w-full h-full object-cover" />
@@ -172,8 +268,8 @@ export default function PaginaLujo({ datos: d, vistaPrevia }: Props) {
             <div className="mt-10 text-center">
               <p className="text-[0.65rem] uppercase tracking-[0.35em] mb-4" style={{ color: acento }}>Adicionales</p>
               <ul className="flex flex-wrap justify-center gap-3">
-                {adicionales.map((a) => (
-                  <li key={a.nombre} className="px-5 py-3 border text-sm" style={{ borderColor: BORDE }}>
+                {adicionales.map((a, i) => (
+                  <li key={a.nombre} data-revelar className="px-5 py-3 border text-sm" style={{ ...enCascada(i), borderColor: BORDE }}>
                     {a.nombre} <span style={{ color: SUAVE }}>· desde {formatCOP(a.desde)}</span>
                   </li>
                 ))}
@@ -190,28 +286,43 @@ export default function PaginaLujo({ datos: d, vistaPrevia }: Props) {
           {d.antesDespues.length > 0 && (
             <div className="grid grid-cols-1 gap-8 max-w-3xl mx-auto">
               {d.antesDespues.map((p, i) => p.antes && p.despues && (
-                <AntesDespues key={p.antes} antes={p.antes} despues={p.despues} acento={acento} numero={i + 1} />
+                <div key={p.antes} data-revelar>
+                  <AntesDespues antes={p.antes} despues={p.despues} acento={acento} numero={i + 1} />
+                </div>
               ))}
             </div>
           )}
           {d.fotos.length > 0 && (
             <ul className={`grid grid-cols-2 @3xl:grid-cols-3 gap-2 ${d.antesDespues.length ? 'mt-12' : ''}`}>
               {d.fotos.map((f, i) => (
-                <li key={f.ruta} className={i === 0 && d.fotos.length >= 3 ? 'col-span-2 row-span-2' : ''}>
-                  <a href={f.url ?? '#'} {...externo} className="block w-full h-full aspect-square overflow-hidden" style={{ backgroundColor: '#1a1a1a' }}>
+                <li key={f.ruta} data-revelar style={enCascada(i % 3)} className={`lujo-tarjeta ${i === 0 && d.fotos.length >= 3 ? 'col-span-2 row-span-2' : ''}`}>
+                  <button
+                    type="button"
+                    onClick={() => !vistaPrevia && setAbierta(i)}
+                    aria-label={`Ver en grande el trabajo ${i + 1}`}
+                    className="block w-full h-full aspect-square overflow-hidden cursor-zoom-in"
+                    style={{ backgroundColor: '#1a1a1a' }}
+                  >
                     <img src={f.url ?? ''} alt={`Trabajo ${i + 1} de ${d.nombre}`} loading="lazy" className="w-full h-full object-cover transition duration-700 hover:scale-105" />
-                  </a>
+                  </button>
                 </li>
               ))}
             </ul>
           )}
+          <VisorFotos
+            fotos={d.fotos.filter((f) => f.url).map((f, i) => ({ url: f.url!, alt: `Trabajo ${i + 1} de ${d.nombre}` }))}
+            indice={abierta}
+            onCambiar={setAbierta}
+            onCerrar={() => setAbierta(null)}
+            titulo={`Fotos de ${d.nombre}`}
+          />
         </Seccion>
       )}
 
       {/* ── Sobre nosotros ──────────────────────────────────────────────── */}
       {d.sobre && (
         <Seccion titulo="Quiénes somos" subtitulo={d.fundado ? `Desde ${d.fundado}` : undefined} acento={acento}>
-          <p className="max-w-3xl mx-auto text-center text-xl @3xl:text-2xl leading-relaxed whitespace-pre-line italic" style={{ ...SERIF, fontWeight: 400 }}>
+          <p data-revelar className="max-w-3xl mx-auto text-center text-xl @3xl:text-2xl leading-relaxed whitespace-pre-line italic" style={{ ...SERIF, fontWeight: 400 }}>
             {d.sobre}
           </p>
         </Seccion>
@@ -222,7 +333,7 @@ export default function PaginaLujo({ datos: d, vistaPrevia }: Props) {
         <Seccion titulo="Lo que dicen nuestros clientes" subtitulo={d.calificacion ? `${d.calificacion.promedio.toFixed(1).replace('.', ',')} de 5 · ${d.calificacion.total} opiniones` : undefined} acento={acento} fondo={FONDO_2}>
           <ul className="grid grid-cols-1 @3xl:grid-cols-3 gap-5">
             {d.opiniones.map((o, i) => (
-              <li key={i} className="border p-7 flex flex-col" style={{ borderColor: BORDE, backgroundColor: FONDO }}>
+              <li key={i} data-revelar className="lujo-tarjeta border p-7 flex flex-col" style={{ ...enCascada(i % 3), borderColor: BORDE, backgroundColor: FONDO }}>
                 <p className="flex gap-1" aria-label={`${o.estrellas} de 5 estrellas`}>
                   {Array.from({ length: 5 }, (_, k) => (
                     <Star key={k} aria-hidden="true" size={14} style={{ color: acento, fill: k < o.estrellas ? acento : 'transparent' }} />
@@ -278,8 +389,8 @@ export default function PaginaLujo({ datos: d, vistaPrevia }: Props) {
       {d.faq.length > 0 && (
         <Seccion titulo="Preguntas frecuentes" acento={acento} fondo={FONDO_2}>
           <div className="max-w-2xl mx-auto space-y-3">
-            {d.faq.map((f) => (
-              <details key={f.pregunta} className="group border px-5 py-4" style={{ borderColor: BORDE, backgroundColor: FONDO }}>
+            {d.faq.map((f, i) => (
+              <details key={f.pregunta} data-revelar className="group border px-5 py-4" style={{ ...enCascada(i), borderColor: BORDE, backgroundColor: FONDO }}>
                 <summary className="flex items-center justify-between gap-4 cursor-pointer list-none text-lg [&::-webkit-details-marker]:hidden" style={SERIF}>
                   {f.pregunta}
                   <ChevronDown aria-hidden="true" size={18} className="shrink-0 transition group-open:rotate-180" style={{ color: acento }} />
@@ -293,13 +404,13 @@ export default function PaginaLujo({ datos: d, vistaPrevia }: Props) {
 
       {/* ── Cierre ──────────────────────────────────────────────────────── */}
       <section className="text-center px-6 py-24 border-t" style={{ borderColor: BORDE, background: `radial-gradient(ellipse at 50% 100%, ${acento}1f, transparent 65%)` }}>
-        <h2 className="uppercase text-3xl @3xl:text-5xl tracking-[0.12em] leading-tight max-w-3xl mx-auto" style={{ ...SERIF, fontWeight: 600 }}>
+        <h2 data-revelar className="uppercase text-3xl @3xl:text-5xl tracking-[0.12em] leading-tight max-w-3xl mx-auto" style={{ ...SERIF, fontWeight: 600 }}>
           Tu próximo turno te está esperando
         </h2>
         <p className="mt-5 text-[0.7rem] uppercase tracking-[0.3em]" style={{ color: acento }}>
           {[lugar || null, `${diasAbiertos(d.horario.diasCerrados)} · ${hora12(d.horario.apertura)} – ${hora12(d.horario.cierre)}`].filter(Boolean).join(' · ')}
         </p>
-        <div className="mt-9 flex flex-wrap justify-center gap-3">
+        <div data-revelar style={enCascada(2)} className="mt-9 flex flex-wrap justify-center gap-3">
           {reservar('Reservar turno')}
           {whatsapp && (
             <a href={whatsapp} {...externo} className="inline-flex items-center gap-2 px-8 py-4 border text-xs font-semibold uppercase tracking-[0.25em]" style={{ borderColor: BORDE, color: TEXTO }}>
@@ -324,7 +435,7 @@ export default function PaginaLujo({ datos: d, vistaPrevia }: Props) {
           target="_blank"
           rel="noopener"
           aria-label={`Escribirle a ${d.nombre} por WhatsApp`}
-          className="fixed bottom-5 right-5 z-20 w-14 h-14 rounded-full flex items-center justify-center shadow-lg transition hover:scale-105"
+          className="lujo-pulso fixed bottom-5 right-5 z-20 w-14 h-14 rounded-full flex items-center justify-center shadow-lg transition hover:scale-105"
           style={{ backgroundColor: '#25D366', color: '#ffffff' }}
         >
           <MessageCircle size={26} aria-hidden="true" />
@@ -334,13 +445,57 @@ export default function PaginaLujo({ datos: d, vistaPrevia }: Props) {
   );
 }
 
+/**
+ * Un número que cuenta desde cero hasta su valor cuando entra en pantalla
+ * (1,8 s, frenando al final). El lector de pantalla oye sólo el valor final.
+ */
+function Cifra({ valor, prefijo, decimales }: { valor: number; prefijo: string; decimales: number }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [mostrado, setMostrado] = useState(valor);
+  const formato = (n: number) =>
+    prefijo + new Intl.NumberFormat('es-CO', { minimumFractionDigits: decimales, maximumFractionDigits: decimales }).format(n);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || sinMovimiento() || typeof IntersectionObserver === 'undefined') {
+      setMostrado(valor);
+      return;
+    }
+    setMostrado(0);
+    let pedido = 0;
+    const io = new IntersectionObserver(([e]) => {
+      if (!e.isIntersecting) return;
+      io.disconnect();
+      const inicio = performance.now();
+      const paso = (t: number) => {
+        const p = Math.min(1, (t - inicio) / 1800);
+        setMostrado(p === 1 ? valor : valor * (1 - Math.pow(2, -10 * p)));
+        if (p < 1) pedido = requestAnimationFrame(paso);
+      };
+      pedido = requestAnimationFrame(paso);
+    }, { threshold: 0.4 });
+    io.observe(el);
+    return () => {
+      io.disconnect();
+      if (pedido) cancelAnimationFrame(pedido);
+    };
+  }, [valor]);
+
+  return (
+    <span ref={ref}>
+      <span className="sr-only">{formato(valor)}</span>
+      <span aria-hidden="true">{formato(decimales ? mostrado : Math.round(mostrado))}</span>
+    </span>
+  );
+}
+
 function Seccion({ id, titulo, subtitulo, acento, fondo, children }: {
   id?: string; titulo: string; subtitulo?: string; acento: string; fondo?: string; children: ReactNode;
 }) {
   return (
     <section id={id} className="px-5 @3xl:px-12 py-20 @3xl:py-28" style={fondo ? { backgroundColor: fondo } : undefined}>
       <div className="max-w-6xl mx-auto">
-        <div className="text-center mb-12 @3xl:mb-16">
+        <div data-revelar className="text-center mb-12 @3xl:mb-16">
           <h2 className="uppercase text-3xl @3xl:text-5xl tracking-[0.12em]" style={{ ...SERIF, fontWeight: 600 }}>{titulo}</h2>
           <span aria-hidden="true" className="block w-14 h-px mx-auto my-5" style={{ backgroundColor: acento }} />
           {subtitulo && <p className="text-xs @3xl:text-sm tracking-[0.25em]" style={{ color: acento }}>{subtitulo}</p>}
@@ -353,7 +508,7 @@ function Seccion({ id, titulo, subtitulo, acento, fondo, children }: {
 
 function Dato({ icono, titulo, acento, children }: { icono: ReactNode; titulo: string; acento: string; children: ReactNode }) {
   return (
-    <li className="flex flex-col items-center gap-3">
+    <li data-revelar className="flex flex-col items-center gap-3">
       <span style={{ color: acento }}>{icono}</span>
       <p className="text-[0.65rem] uppercase tracking-[0.3em]" style={{ color: acento }}>{titulo}</p>
       <p className="text-sm leading-relaxed">{children}</p>
@@ -364,8 +519,42 @@ function Dato({ icono, titulo, acento, children }: { icono: ReactNode; titulo: s
 /** Comparador: se arrastra la línea (o se usan las flechas del teclado) para ver el antes y el después. */
 function AntesDespues({ antes, despues, acento, numero }: { antes: string; despues: string; acento: string; numero: number }) {
   const [pos, setPos] = useState(50);
+  const ref = useRef<HTMLElement>(null);
+  const tocado = useRef(false);
+
+  // La primera vez que se ve, la línea se mueve sola de un lado al otro: así se
+  // entiende que se puede arrastrar. Si la persona ya la tocó, no.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || sinMovimiento() || typeof IntersectionObserver === 'undefined') return;
+    let pedido = 0;
+    const io = new IntersectionObserver(([e]) => {
+      if (!e.isIntersecting) return;
+      io.disconnect();
+      const marcas = [50, 26, 74, 50];
+      const tramo = 650;
+      const inicio = performance.now() + 400;
+      const paso = (t: number) => {
+        if (tocado.current) return;
+        const transcurrido = Math.max(0, t - inicio);
+        const k = Math.min(marcas.length - 2, Math.floor(transcurrido / tramo));
+        const p = Math.min(1, (transcurrido - k * tramo) / tramo);
+        const suave = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+        setPos(marcas[k] + (marcas[k + 1] - marcas[k]) * suave);
+        if (transcurrido < tramo * (marcas.length - 1)) pedido = requestAnimationFrame(paso);
+        else setPos(50);
+      };
+      pedido = requestAnimationFrame(paso);
+    }, { threshold: 0.6 });
+    io.observe(el);
+    return () => {
+      io.disconnect();
+      if (pedido) cancelAnimationFrame(pedido);
+    };
+  }, []);
+
   return (
-    <figure className="relative aspect-[4/3] overflow-hidden select-none border" style={{ borderColor: BORDE }}>
+    <figure ref={ref} className="relative aspect-[4/3] overflow-hidden select-none border" style={{ borderColor: BORDE }}>
       <img src={despues} alt={`Después, trabajo ${numero}`} className="absolute inset-0 w-full h-full object-cover" draggable={false} />
       <img
         src={antes}
@@ -386,7 +575,11 @@ function AntesDespues({ antes, despues, acento, numero }: { antes: string; despu
         min={0}
         max={100}
         value={pos}
-        onChange={(e) => setPos(Number(e.target.value))}
+        onChange={(e) => {
+          tocado.current = true;
+          setPos(Number(e.target.value));
+        }}
+        onPointerDown={() => { tocado.current = true; }}
         aria-label={`Comparar antes y después, trabajo ${numero}`}
         className="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize"
       />

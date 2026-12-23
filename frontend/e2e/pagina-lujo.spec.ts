@@ -111,3 +111,19 @@ test('una opinión sale en la página sólo si el cliente lo autorizó', async (
   await expect(tarjeta.getByText('Andrea P.')).toBeVisible();
   await expect(tarjeta.getByText('Kia Picanto')).toBeVisible();
 });
+
+test.describe('con «reducir movimiento»', () => {
+  test.use({ reducedMotion: 'reduce' });
+
+  test('todo aparece en su lugar, sin animar, y las cifras muestran su valor final', async ({ page, request }) => {
+    const headers = await cabeceras(request);
+    await request.patch(`${API}/tenants/me/pagina`, { headers, data: { estilo: 'lujo', fundado: 2015 } });
+    await page.goto('/el-brillante');
+    const anios = String(new Date().getFullYear() - 2015);
+    // El número final, de una, sin contar desde cero.
+    await expect(page.getByText(anios, { exact: true }).first()).toBeVisible();
+    // Lo que aparece al bajar ya está marcado como visible, sin bajar.
+    const pendientes = await page.locator('[data-revelar]:not([data-visible])').count();
+    expect(pendientes).toBe(0);
+  });
+});
