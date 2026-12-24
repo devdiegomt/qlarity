@@ -12,6 +12,11 @@ updates:
     ignore:
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # TypeScript 7 (el compilador en Go) todavía no trae la API de JavaScript
+      # que usan ts-jest y ts-node: `npm ci` falla por la dependencia par de
+      # ts-jest (`typescript <7`). Se sube a mano cuando ts-jest lo soporte.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
     open-pull-requests-limit: 5
     groups:
       menores:

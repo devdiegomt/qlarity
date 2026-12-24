@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import rateLimit from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import type { Request } from 'express';
 import { config } from '../../config';
 import * as authController from './auth.controller';
@@ -30,7 +30,10 @@ const loginLimiter = rateLimit({
   skipSuccessfulRequests: true,
   keyGenerator: (req: Request): string => {
     const email = (req.body?.email as string | undefined ?? '').toLowerCase().trim();
-    return email ? `${email}|${req.ip}` : (req.ip ?? 'unknown');
+    // La IP por bloque IPv6 (ver limiteGlobal.ts): rotar direcciones del mismo
+    // bloque no da intentos nuevos.
+    const ip = req.ip ? ipKeyGenerator(req.ip) : 'unknown';
+    return email ? `${email}|${ip}` : ip;
   },
   message: 'Demasiados intentos de inicio de sesión. Espera 15 minutos.',
 });
